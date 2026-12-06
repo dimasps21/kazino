@@ -273,7 +273,6 @@
       prevScreen: 'home',
       balance: 0.29,
       soundEnabled: true,
-      caseFilter: 'Все',
       selectedCase: null,
       caseMultiplier: 1,
       fastOpen: false,
@@ -283,6 +282,8 @@
       cometAutoBet: false,
       moonBet: 0.30,
       aeroBet: 0.50,
+      mineBet: 0.50,
+      mineTurbo: false,
       incognito: false,
       lang: 'Русский',
       currency: 'GRAM',
@@ -519,11 +520,11 @@
 
     // ==================== ДАННЫЕ КЕЙСОВ ====================
     const casesData = [
-      { id: 1, label: 'Кейс 1', price: 2, sub: '2 GRAM', cat: 'Дешёвые', imgPath: 'images/case-1.png' },
-      { id: 2, label: 'Кейс 2', price: 3, sub: '3 GRAM', cat: 'Дешёвые', imgPath: 'images/case-2.png' },
-      { id: 3, label: 'Кейс 3', price: 6, sub: '6 GRAM', cat: 'Средние', imgPath: 'images/case-3.png' },
-      { id: 4, label: 'Кейс 4', price: 10, sub: '10 GRAM', cat: 'Средние', imgPath: 'images/case-4.png' },
-      { id: 5, label: 'Кейс 5', price: 20, sub: '20 GRAM', cat: 'Дорогие', imgPath: 'images/case-5.png' }
+      { id: 1, label: 'Кейс 1', price: 2, sub: '2 GRAM', imgPath: 'images/case-1.png' },
+      { id: 2, label: 'Кейс 2', price: 3, sub: '3 GRAM', imgPath: 'images/case-2.png' },
+      { id: 3, label: 'Кейс 3', price: 6, sub: '6 GRAM', imgPath: 'images/case-3.png' },
+      { id: 4, label: 'Кейс 4', price: 10, sub: '10 GRAM', imgPath: 'images/case-4.png' },
+      { id: 5, label: 'Кейс 5', price: 20, sub: '20 GRAM', imgPath: 'images/case-5.png' }
     ];
 
     function renderCaseCoverArt(c) {
@@ -671,7 +672,7 @@
     function updateBalanceUI() {
       document.getElementById('balance-gram').textContent = formatNum(state.balance);
       document.getElementById('balance-stars').textContent = Math.floor(state.balance * state.starsPerGram);
-      ['comet-header-bal', 'moon-header-bal', 'aero-header-bal'].forEach(id => {
+      ['comet-header-bal', 'moon-header-bal', 'aero-header-bal', 'mine-header-bal'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = `${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}`;
       });
@@ -757,7 +758,7 @@
       updateBalanceUI();
       closeDepositModal();
       showToast(`${sourceText} +${formatNum(gramAmount)} GRAMM зачислено!`);
-      const activeGames = ['game-comet', 'game-moon', 'game-aerodrome'];
+      const activeGames = ['game-comet', 'game-moon', 'game-aerodrome', 'game-mine'];
       if (!activeGames.includes(state.screen)) {
         renderScreen();
       }
@@ -801,6 +802,7 @@
       stopCometEngine();
       stopMoonEngine();
       stopAeroEngine();
+      stopMineEngine();
     }
 
     function navigateTo(screenName, payload = null) {
@@ -859,6 +861,10 @@
           container.innerHTML = renderGameAerodrome();
           initAeroEngine();
           break;
+        case 'game-mine':
+          container.innerHTML = renderGameMine();
+          initMineEngine();
+          break;
         case 'inventory':
           container.innerHTML = renderInventory();
           break;
@@ -881,11 +887,6 @@
 
     // -------------------- ЭКРАН 1: ГЛАВНАЯ --------------------
     function renderHome() {
-      const filters = ['Все', 'Бесплатные', 'Дешёвые', 'Средние', 'Дорогие'];
-      const filteredCases = state.caseFilter === 'Все'
-        ? casesData
-        : casesData.filter(c => c.cat === state.caseFilter);
-
       return `
         <!-- Live-лента выпадений и онлайн -->
         <section class="bg-[#141821] border border-[#283145] rounded-2xl p-3 space-y-2.5">
@@ -925,12 +926,28 @@
           </div>
         </section>
 
-        <!-- Блок мини-игр (Комета, Moon Jump, Аэродром) -->
+        <!-- Блок мини-игр (Шахта, Комета, Moon Jump, Аэродром) -->
         <section class="space-y-2.5">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-extrabold text-white">Мини-игры</h2>
-            <span class="text-[10px] text-gray-400 font-semibold">3 игры</span>
+            <span class="text-[10px] text-gray-400 font-semibold">4 игры</span>
           </div>
+
+          <button onclick="navigateTo('game-mine')" class="w-full text-left bg-[#141821] border border-[#283145] rounded-2xl p-3.5 relative overflow-hidden active:scale-99 transition shadow-md">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="px-2 py-0.5 rounded-full bg-[#1E2433] text-gray-200 text-[10px] font-bold">Кирка • 150</span>
+              <span class="text-base">⛏️</span>
+            </div>
+            <div class="flex items-end justify-between">
+              <div>
+                <div class="text-[10px] text-gray-400 font-semibold">Барабан и спуск</div>
+                <div class="text-base font-extrabold text-white">ШАХТА</div>
+              </div>
+              <span class="px-3 py-1.5 rounded-xl bg-[#1E2433] border border-[#323C52] text-[10px] font-extrabold text-white">
+                ИГРАТЬ ▶
+              </span>
+            </div>
+          </button>
 
           <button onclick="navigateTo('game-comet')" class="w-full text-left bg-[#141821] border border-[#283145] rounded-2xl p-3.5 relative overflow-hidden active:scale-99 transition shadow-md">
             <div class="flex items-center justify-between mb-2.5">
@@ -977,23 +994,11 @@
         <section class="space-y-2.5 pt-1">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-extrabold text-white">Кейсы</h2>
-            <span class="text-[11px] text-gray-400">Всего: ${filteredCases.length}</span>
-          </div>
-
-          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            ${filters.map(f => `
-              <button onclick="setCaseFilter('${f}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
-                state.caseFilter === f
-                  ? 'bg-amber-400 text-[#0B0D12]'
-                  : 'bg-[#141821] border border-[#262E40] text-gray-300'
-              }">
-                ${f}
-              </button>
-            `).join('')}
+            <span class="text-[11px] text-gray-400">Всего: ${casesData.length}</span>
           </div>
 
           <div class="grid grid-cols-2 gap-2.5">
-            ${filteredCases.map(c => `
+            ${casesData.map(c => `
               <button onclick='openCase(${JSON.stringify(c)})' class="bg-[#141821] border border-[#283145] hover:border-sky-400/50 rounded-2xl overflow-hidden flex flex-col justify-between text-left relative active:scale-97 transition shadow-md">
                 <div class="w-full aspect-square case-art-card relative overflow-hidden">
                   ${renderCaseCoverArt(c)}
@@ -1009,11 +1014,6 @@
           </div>
         </section>
       `;
-    }
-
-    function setCaseFilter(filter) {
-      state.caseFilter = filter;
-      renderScreen();
     }
 
     function openCase(caseObj) {
@@ -1258,10 +1258,671 @@
     }
 
     // =========================================================================
+    // ======== ИГРА 0: ШАХТА (БАРАБАН С КИРКОЙ, СПУСК И ДОБЫЧА В ШАХТЕ) ========
+    // =========================================================================
+    const mineGame = {
+      mode: 'drum', // 'drum' | 'digging' | 'finished'
+      emptyStreak: 0,
+      maxEmptyStreak: 7,
+      drumSpinning: false,
+      drumAngle: 0,
+      drumSpeed: 0,
+      drumTargetAngle: 0,
+      drumWonPickaxe: false,
+      durability: 150,
+      maxDurability: 150,
+      collected: 0,
+      lastLootValue: 0,
+      grid: [],
+      miner: { col: 4, row: 0, x: 0, y: 0, swing: 0, hitCooldown: 0 },
+      popups: [],
+      particles: [],
+      digTimer: 0,
+      rafId: null
+    };
+
+    function renderGameMine() {
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white active:scale-95">&lt;</button>
+            <span class="text-base font-extrabold text-white tracking-wide">ШАХТА</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="mine-sound-btn" onclick="toggleGameSoundBtn('mine-sound-btn')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+              ${state.soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <div id="mine-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-sky-400 flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#141821] border border-[#283145] rounded-2xl px-3 py-2 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-lg bg-[#1E2433] border border-[#2E374C] text-[11px] font-bold text-gray-200">
+              ${mineGame.mode === 'drum' ? 'Шахта' : 'Серебряная'}
+            </span>
+          </div>
+          <div class="text-xs font-bold text-gray-300 flex items-center gap-1.5">
+            <span>Собрано</span>
+            <span id="mine-collected-top" class="text-sky-400 font-extrabold flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${mineGame.collected > 0 ? formatNum(mineGame.collected) : '0'}
+            </span>
+          </div>
+        </div>
+
+        <div id="mine-stage-box" class="h-[340px] rounded-2xl border border-[#283145] bg-[#0B0E14] relative overflow-hidden select-none">
+          <canvas id="mine-canvas" class="w-full h-full block"></canvas>
+
+          <button id="mine-skip-btn" onclick="skipMineDigging()" class="${mineGame.mode === 'digging' ? '' : 'hidden'} absolute bottom-3 right-3 px-3.5 py-1.5 rounded-xl bg-[#181D29]/95 border border-[#323C52] text-xs font-extrabold text-gray-200 shadow-lg active:scale-95">
+            Пропустить
+          </button>
+
+          <div id="mine-result-banner" class="hidden absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[1px] px-4">
+            <div class="w-full max-w-[250px] rounded-2xl bg-[#161A24]/95 border border-[#475569] p-4 text-center space-y-2 shadow-2xl">
+              <div class="text-xs font-bold text-gray-300">Добыто</div>
+              <div id="mine-result-amount" class="text-3xl font-black text-sky-400 flex items-center justify-center gap-1.5">
+                ${gemIcon('w-6 h-6')} 0,2
+              </div>
+              <div id="mine-result-sub" class="text-xs font-semibold text-gray-400">×0,4</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="mine-streak-row" class="flex items-center justify-between gap-2 px-0.5 ${mineGame.mode === 'drum' ? '' : 'hidden'}">
+          <div id="mine-streak-dots" class="flex items-center gap-1"></div>
+          <div id="mine-streak-text" class="text-[11px] font-semibold text-gray-300 text-right truncate">
+            Пустых подряд: ${mineGame.emptyStreak} из ${mineGame.maxEmptyStreak}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="mine-buy-pick-btn" onclick="buyMinePickaxe()" class="py-3 px-3 rounded-2xl bg-[#141821] border border-[#2B3448] hover:border-gray-400 text-xs font-extrabold text-white flex items-center justify-center gap-1.5 active:scale-98 transition">
+            <span>⛏️ Купить кирку</span>
+          </button>
+
+          <button id="mine-spin-btn" onclick="handleMinePrimaryAction()" class="py-3 px-3 rounded-2xl bg-sky-100 hover:bg-white text-[#0B0D12] font-black text-xs flex items-center justify-center gap-1.5 shadow-lg active:scale-98 transition">
+            <span>Крутить</span>
+            ${gemIcon('w-3.5 h-3.5')}
+            <span id="mine-spin-cost">${formatNum(state.mineBet)}</span>
+          </button>
+        </div>
+
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-2.5 flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-gray-300 pl-1">Ставка</span>
+          <div class="flex items-center gap-1.5">
+            <button onclick="changeMineBet(-0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">-</button>
+            <div class="px-2.5 py-1.5 rounded-lg bg-[#0B0D12] border border-[#262E40] text-xs font-extrabold text-white min-w-[74px] text-center flex items-center justify-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} <span id="mine-bet-display">${formatNum(state.mineBet)}</span>
+            </div>
+            <button onclick="changeMineBet(0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">+</button>
+            <div class="flex items-center gap-1.5 pl-1">
+              <span class="text-[11px] font-bold text-gray-300">Турбо</span>
+              <button id="mine-turbo-btn" onclick="toggleMineTurbo()" class="w-10 h-5 rounded-full p-0.5 transition ${state.mineTurbo ? 'bg-sky-400' : 'bg-[#262E40]'}">
+                <div id="mine-turbo-dot" class="w-4 h-4 rounded-full bg-white transition transform ${state.mineTurbo ? 'translate-x-5' : 'translate-x-0'}"></div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-center text-[11px] text-gray-400 leading-snug pt-0.5">
+          Барабан даёт кирку или пусто. Кирка падает в шахту.
+        </div>
+      `;
+    }
+
+    function updateMineStreakUI() {
+      const dotsEl = document.getElementById('mine-streak-dots');
+      const txtEl = document.getElementById('mine-streak-text');
+      if (dotsEl) {
+        dotsEl.innerHTML = Array.from({ length: mineGame.maxEmptyStreak }).map((_, idx) => {
+          const active = idx < mineGame.emptyStreak;
+          return `<span class="w-2.5 h-2.5 rounded-full inline-block ${active ? 'bg-amber-400' : 'bg-[#262E40] border border-[#3B465E]'}"></span>`;
+        }).join('');
+      }
+      if (txtEl) {
+        if (mineGame.emptyStreak >= mineGame.maxEmptyStreak) {
+          txtEl.textContent = `После ${mineGame.maxEmptyStreak} пустых спинов подряд кирка выпадет наверняка`;
+        } else {
+          txtEl.textContent = `Пустых подряд: ${mineGame.emptyStreak} из ${mineGame.maxEmptyStreak}`;
+        }
+      }
+    }
+
+    function updateMineCollectedTop() {
+      const el = document.getElementById('mine-collected-top');
+      if (el) {
+        const valText = mineGame.collected > 0 ? formatNum(mineGame.collected) : '0';
+        el.innerHTML = `${gemIcon('w-3.5 h-3.5')} ${valText}`;
+      }
+    }
+
+    function changeMineBet(delta) {
+      if (mineGame.mode === 'digging' || mineGame.drumSpinning) return;
+      state.mineBet = Math.max(0.1, +(state.mineBet + delta).toFixed(2));
+      const disp = document.getElementById('mine-bet-display');
+      const cost = document.getElementById('mine-spin-cost');
+      if (disp) disp.textContent = formatNum(state.mineBet);
+      if (cost) cost.textContent = formatNum(state.mineBet);
+    }
+
+    function toggleMineTurbo() {
+      state.mineTurbo = !state.mineTurbo;
+      const btn = document.getElementById('mine-turbo-btn');
+      const dot = document.getElementById('mine-turbo-dot');
+      if (btn) btn.className = `w-10 h-5 rounded-full p-0.5 transition ${state.mineTurbo ? 'bg-sky-400' : 'bg-[#262E40]'}`;
+      if (dot) dot.className = `w-4 h-4 rounded-full bg-white transition transform ${state.mineTurbo ? 'translate-x-5' : 'translate-x-0'}`;
+    }
+
+    function buyMinePickaxe() {
+      if (mineGame.mode === 'digging' || mineGame.drumSpinning) return;
+      const pickPrice = +(state.mineBet * 2).toFixed(2);
+      if (state.balance < pickPrice) {
+        openDepositModal();
+        return;
+      }
+      state.balance = +(state.balance - pickPrice).toFixed(2);
+      updateBalanceUI();
+      playGameSound('jump');
+      startMineDiggingPhase(pickPrice);
+    }
+
+    function handleMinePrimaryAction() {
+      if (mineGame.drumSpinning || mineGame.mode === 'digging') return;
+      if (state.balance < state.mineBet) {
+        openDepositModal();
+        return;
+      }
+
+      state.balance = +(state.balance - state.mineBet).toFixed(2);
+      updateBalanceUI();
+
+      const banner = document.getElementById('mine-result-banner');
+      if (banner) banner.classList.add('hidden');
+
+      mineGame.mode = 'drum';
+      mineGame.drumSpinning = true;
+
+      const guaranteedPick = mineGame.emptyStreak >= mineGame.maxEmptyStreak;
+      const winPick = guaranteedPick ? true : (Math.random() < 0.36);
+      mineGame.drumWonPickaxe = winPick;
+
+      const baseTurns = state.mineTurbo ? 2 : 4;
+      const targetSector = winPick ? 0 : 1; // 0 = кирка сверху, 1 = пусто
+      const currentMod = ((mineGame.drumAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const desiredMod = targetSector === 0 ? 0 : Math.PI;
+      let delta = desiredMod - currentMod;
+      if (delta <= 0) delta += Math.PI * 2;
+
+      mineGame.drumTargetAngle = mineGame.drumAngle + baseTurns * Math.PI * 2 + delta;
+      mineGame.drumSpeed = state.mineTurbo ? 0.32 : 0.22;
+      playGameSound('launch');
+    }
+
+    function buildMineGrid(cols = 9, rows = 14) {
+      const grid = [];
+      for (let r = 0; r < rows; r++) {
+        const rowArr = [];
+        for (let c = 0; c < cols; c++) {
+          const isStone = (r + c) % 3 === 0 || (r > 3 && Math.random() < 0.26);
+          const hasLoot = Math.random() < 0.22;
+          rowArr.push({
+            broken: false,
+            isStone,
+            loot: hasLoot ? 0.01 : 0,
+            hp: isStone ? 2 : 1
+          });
+        }
+        grid.push(rowArr);
+      }
+      return grid;
+    }
+
+    function startMineDiggingPhase(betUsed) {
+      mineGame.mode = 'digging';
+      mineGame.emptyStreak = 0;
+      mineGame.maxDurability = 150;
+      mineGame.durability = 150;
+      mineGame.collected = 0;
+      mineGame.grid = buildMineGrid(9, 16);
+      mineGame.miner = { col: 4, row: 0, x: 0, y: 0, swing: 0, hitCooldown: 0 };
+      mineGame.popups = [];
+      mineGame.particles = [];
+      mineGame.digTimer = 0;
+
+      const multFactor = +(0.25 + Math.random() * 0.45).toFixed(1);
+      mineGame.lastLootValue = +(Math.max(0.1, betUsed * multFactor)).toFixed(2);
+
+      updateMineStreakUI();
+      updateMineCollectedTop();
+
+      const streakRow = document.getElementById('mine-streak-row');
+      const skipBtn = document.getElementById('mine-skip-btn');
+      const banner = document.getElementById('mine-result-banner');
+      if (streakRow) streakRow.classList.add('hidden');
+      if (skipBtn) skipBtn.classList.remove('hidden');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    function skipMineDigging() {
+      if (mineGame.mode !== 'digging') return;
+      finishMineDigging();
+    }
+
+    function finishMineDigging() {
+      if (mineGame.mode !== 'digging') return;
+      mineGame.mode = 'finished';
+      mineGame.durability = 0;
+
+      const finalPayout = +(Math.max(mineGame.collected, mineGame.lastLootValue)).toFixed(2);
+      mineGame.collected = finalPayout;
+      state.balance = +(state.balance + finalPayout).toFixed(2);
+      updateBalanceUI();
+      updateMineCollectedTop();
+      playGameSound('cashout');
+
+      const skipBtn = document.getElementById('mine-skip-btn');
+      const streakRow = document.getElementById('mine-streak-row');
+      const banner = document.getElementById('mine-result-banner');
+      const amountEl = document.getElementById('mine-result-amount');
+      const subEl = document.getElementById('mine-result-sub');
+
+      if (skipBtn) skipBtn.classList.add('hidden');
+      if (streakRow) streakRow.classList.remove('hidden');
+      updateMineStreakUI();
+
+      if (banner) banner.classList.remove('hidden');
+      if (amountEl) {
+        amountEl.innerHTML = `${gemIcon('w-6 h-6')} ${formatNum(finalPayout)}`;
+      }
+      if (subEl) {
+        const ratio = +(finalPayout / Math.max(0.1, state.mineBet)).toFixed(1);
+        subEl.textContent = `×${ratio}`;
+      }
+    }
+
+    function initMineEngine() {
+      stopMineEngine();
+      const canvas = document.getElementById('mine-canvas');
+      if (!canvas) return;
+
+      updateMineStreakUI();
+      updateMineCollectedTop();
+
+      const loop = (now) => {
+        if (state.screen !== 'game-mine') {
+          stopMineEngine();
+          return;
+        }
+        const cvs = document.getElementById('mine-canvas');
+        if (!cvs) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const tw = Math.floor(rect.width * dpr);
+          const th = Math.floor(rect.height * dpr);
+          if (cvs.width !== tw || cvs.height !== th) {
+            cvs.width = tw;
+            cvs.height = th;
+          }
+        }
+
+        const ctx = cvs.getContext('2d');
+        const W = cvs.width / dpr;
+        const H = cvs.height / dpr;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const horizonY = H * 0.56;
+
+        // Верхняя часть: ночной пейзаж с луной, хижиной, барабаном и дробилкой
+        const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+        sky.addColorStop(0, '#1C2433');
+        sky.addColorStop(0.65, '#2A3548');
+        sky.addColorStop(1, '#1E2532');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, horizonY);
+
+        // Луна
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+        ctx.beginPath();
+        ctx.arc(46, 30, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Дальние горы
+        ctx.fillStyle = '#18202E';
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(0, 75);
+        ctx.lineTo(65, 42);
+        ctx.lineTo(135, 84);
+        ctx.lineTo(220, 48);
+        ctx.lineTo(310, 82);
+        ctx.lineTo(W, 56);
+        ctx.lineTo(W, horizonY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Левая хижина шахты
+        drawMineCabin(ctx, 8, horizonY - 58);
+
+        // Правый бункер / механизм
+        drawMineHopper(ctx, W - 78, horizonY - 46);
+
+        // Центральный большой деревянный барабан
+        const wheelCx = W * 0.5;
+        const wheelCy = horizonY - 76;
+        const wheelR = 54;
+        drawMineDrum(ctx, wheelCx, wheelCy, wheelR, now);
+
+        // Нижняя часть: шахта с блоками
+        ctx.fillStyle = '#14171F';
+        ctx.fillRect(0, horizonY, W, H - horizonY);
+
+        const cols = 9;
+        const cellW = W / cols;
+        const cellH = 26;
+
+        if (mineGame.mode === 'drum' || mineGame.mode === 'finished') {
+          const rowsCount = Math.ceil((H - horizonY) / cellH) + 1;
+          for (let r = 0; r < rowsCount; r++) {
+            for (let c = 0; c < cols; c++) {
+              const bx = c * cellW;
+              const by = horizonY + r * cellH;
+              const isDark = (r + c) % 2 === 0;
+              ctx.fillStyle = isDark ? '#3A2E27' : '#322B29';
+              ctx.fillRect(bx, by, cellW - 1, cellH - 1);
+
+              // Текстура породы (единый стиль без разделения на типы)
+              ctx.fillStyle = 'rgba(255,255,255,0.04)';
+              ctx.fillRect(bx + 4, by + 4, 6, 4);
+              ctx.fillRect(bx + cellW - 12, by + cellH - 9, 5, 3);
+            }
+          }
+        } else if (mineGame.mode === 'digging') {
+          const scrollY = Math.max(0, (mineGame.miner.row - 4) * cellH);
+          for (let r = 0; r < mineGame.grid.length; r++) {
+            for (let c = 0; c < cols; c++) {
+              const cell = mineGame.grid[r][c];
+              const bx = c * cellW;
+              const by = horizonY + r * cellH - scrollY;
+              if (by + cellH < horizonY - 10 || by > H + 10) continue;
+
+              if (cell.broken) {
+                ctx.fillStyle = '#10131A';
+                ctx.fillRect(bx, by, cellW, cellH);
+              } else {
+                ctx.fillStyle = (r + c) % 2 === 0 ? '#46362C' : '#353136';
+                ctx.fillRect(bx, by, cellW - 1, cellH - 1);
+                ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(bx + 0.5, by + 0.5, cellW - 2, cellH - 2);
+              }
+            }
+          }
+
+          // Обновление и отрисовка опускающейся кирки
+          mineGame.digTimer++;
+          const stepInterval = state.mineTurbo ? 5 : 10;
+          if (mineGame.digTimer % stepInterval === 0 && mineGame.durability > 0) {
+            const m = mineGame.miner;
+            const curRow = Math.min(mineGame.grid.length - 1, m.row);
+            const curCell = mineGame.grid[curRow][m.col];
+
+            if (curCell && !curCell.broken) {
+              curCell.hp--;
+              m.swing = 1.0;
+              mineGame.durability = Math.max(0, mineGame.durability - (state.mineTurbo ? 5 : 3));
+
+              if (curCell.hp <= 0) {
+                curCell.broken = true;
+                const px = m.col * cellW + cellW / 2;
+                const py = horizonY + curRow * cellH - scrollY + cellH / 2;
+                if (curCell.loot > 0) {
+                  mineGame.collected = +(mineGame.collected + curCell.loot).toFixed(2);
+                  updateMineCollectedTop();
+                  playGameSound('coin');
+                  mineGame.popups.push({
+                    x: px + (Math.random() - 0.5) * 18,
+                    y: py,
+                    text: `+${formatNum(curCell.loot)}`,
+                    alpha: 1
+                  });
+                }
+                for (let k = 0; k < 5; k++) {
+                  mineGame.particles.push({
+                    x: px,
+                    y: py,
+                    vx: (Math.random() - 0.5) * 3.5,
+                    vy: (Math.random() - 0.5) * 3.5,
+                    alpha: 1
+                  });
+                }
+              }
+            }
+
+            if (!curCell || curCell.broken) {
+              if (m.row + 1 < mineGame.grid.length) {
+                m.row++;
+                const shift = Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+                m.col = Math.max(0, Math.min(cols - 1, m.col + shift));
+              } else {
+                mineGame.grid.push(...buildMineGrid(cols, 6));
+                m.row++;
+              }
+            }
+
+            if (mineGame.durability <= 0) {
+              finishMineDigging();
+            }
+          }
+
+          const m = mineGame.miner;
+          m.swing = Math.max(0, m.swing - 0.12);
+          const mx = m.col * cellW + cellW / 2;
+          const my = Math.min(H - 22, horizonY + m.row * cellH - scrollY + cellH / 2);
+
+          drawFallingPickaxe(ctx, mx, my, m.swing, mineGame.durability);
+
+          // Всплывающие +0,01
+          for (let i = mineGame.popups.length - 1; i >= 0; i--) {
+            const pop = mineGame.popups[i];
+            pop.y -= 1.1;
+            pop.alpha -= 0.025;
+            if (pop.alpha <= 0) {
+              mineGame.popups.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = pop.alpha;
+            ctx.font = '800 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#090B10';
+            ctx.lineWidth = 3;
+            ctx.strokeText(pop.text, pop.x, pop.y);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillText(pop.text, pop.x, pop.y);
+            ctx.restore();
+          }
+
+          // Частицы блоков
+          for (let i = mineGame.particles.length - 1; i >= 0; i--) {
+            const pt = mineGame.particles[i];
+            pt.x += pt.vx;
+            pt.y += pt.vy;
+            pt.alpha -= 0.04;
+            if (pt.alpha <= 0) {
+              mineGame.particles.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = pt.alpha;
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+        mineGame.rafId = requestAnimationFrame(loop);
+      };
+
+      mineGame.rafId = requestAnimationFrame(loop);
+    }
+
+    function drawMineCabin(ctx, x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#2B221E';
+      ctx.fillRect(4, 14, 52, 44);
+      ctx.fillStyle = '#1E2430';
+      ctx.beginPath();
+      ctx.moveTo(0, 16);
+      ctx.lineTo(30, 0);
+      ctx.lineTo(60, 16);
+      ctx.closePath();
+      ctx.fill();
+      // Тёплое свечение окна
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(14, 24, 12, 10);
+      ctx.fillStyle = '#1C1917';
+      ctx.fillRect(36, 28, 12, 30);
+      ctx.restore();
+    }
+
+    function drawMineHopper(ctx, x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(6, 4, 56, 22);
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(10, 26);
+      ctx.lineTo(58, 26);
+      ctx.lineTo(46, 46);
+      ctx.lineTo(22, 46);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawMineDrum(ctx, cx, cy, r, now) {
+      if (mineGame.drumSpinning) {
+        const diff = mineGame.drumTargetAngle - mineGame.drumAngle;
+        if (diff <= 0.02) {
+          mineGame.drumAngle = mineGame.drumTargetAngle;
+          mineGame.drumSpinning = false;
+
+          if (mineGame.drumWonPickaxe) {
+            playGameSound('cashout');
+            startMineDiggingPhase(state.mineBet);
+          } else {
+            mineGame.emptyStreak = Math.min(mineGame.maxEmptyStreak, mineGame.emptyStreak + 1);
+            updateMineStreakUI();
+            playGameSound('crash');
+            showToast(`Пусто (${mineGame.emptyStreak}/${mineGame.maxEmptyStreak})`);
+          }
+        } else {
+          const step = Math.max(0.035, Math.min(mineGame.drumSpeed, diff * 0.14));
+          mineGame.drumAngle += step;
+        }
+      }
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Внешний деревянный каркас колеса
+      ctx.strokeStyle = '#855836';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#5C3D26';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Спицы барабана
+      for (let i = 0; i < 8; i++) {
+        const a = mineGame.drumAngle + (i * Math.PI) / 4;
+        ctx.strokeStyle = '#6E492D';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+        ctx.lineTo(Math.cos(a) * (r - 3), Math.sin(a) * (r - 3));
+        ctx.stroke();
+      }
+
+      // Центральная табличка барабана
+      const showPickInCenter =
+        mineGame.mode === 'digging' ||
+        (mineGame.drumSpinning && Math.floor(now / 120) % 2 === 0) ||
+        (!mineGame.drumSpinning && mineGame.drumWonPickaxe);
+
+      ctx.fillStyle = '#0F131C';
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-22, -22, 44, 44, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '800 16px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(showPickInCenter ? '⛏' : '✕', 0, 1);
+
+      ctx.restore();
+    }
+
+    function drawFallingPickaxe(ctx, x, y, swing, durability) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Значение прочности над киркой
+      ctx.font = '800 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(String(durability), 0, -18);
+
+      ctx.rotate(-0.55 + swing * 0.9);
+
+      // Рукоять
+      ctx.strokeStyle = '#B47B44';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-8, 9);
+      ctx.lineTo(8, -7);
+      ctx.stroke();
+
+      // Головка кирки
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(4, -5, 11, -2.3, 0.5);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function stopMineEngine() {
+      if (mineGame.rafId) {
+        cancelAnimationFrame(mineGame.rafId);
+        mineGame.rafId = null;
+      }
+    }
+
+    // =========================================================================
     // ==================== ИГРА 1: КОМЕТА (ТАЙМЕР 10 СЕК) =====================
     // =========================================================================
     const cometGame = {
-      phase: 'waiting', // 'waiting' | 'flying' | 'crashed'
+      phase: 'waiting',
       multiplier: 1.00,
       crashPoint: 2.45,
       phaseStartTime: 0,
@@ -1400,13 +2061,6 @@
           <div id="comet-bets-list" class="space-y-1.5"></div>
         </div>
       `;
-    }
-
-    function toggleGameSoundBtn(btnId) {
-      state.soundEnabled = !state.soundEnabled;
-      const btn = document.getElementById(btnId);
-      if (btn) btn.textContent = state.soundEnabled ? '🔊' : '🔇';
-      showToast('Звук: ' + (state.soundEnabled ? 'ВКЛ' : 'ВЫКЛ'));
     }
 
     function changeCometBet(delta) {
@@ -2429,7 +3083,6 @@
           p.y = H - 46 - Math.abs(Math.sin(now * 0.0045)) * 26;
         }
 
-        // Единый стиль всех блоков
         moonGame.platforms.forEach(pl => {
           if (pl.broken) return;
           ctx.save();
@@ -3059,7 +3712,6 @@
       ctx.restore();
     }
 
-    // Единый вид всех монет — отличается только номинал
     function drawAeroCoin(ctx, x, y, r, val) {
       ctx.save();
       ctx.translate(x, y);
@@ -3248,7 +3900,7 @@
           ${[
             { title: 'Подписаться на канал CASESOK', reward: '+0,10 GRAMM' },
             { title: 'Открыть первый кейс', reward: '+0,05 GRAMM' },
-            { title: 'Сыграть в Комету, Moon Jump и Аэродром', reward: '+0,15 GRAMM' }
+            { title: 'Сыграть в Шахту, Комету, Moon Jump и Аэродром', reward: '+0,15 GRAMM' }
           ].map(t => `
             <div class="flex items-center justify-between bg-[#141821] border border-[#22293A] rounded-2xl p-3">
               <div>

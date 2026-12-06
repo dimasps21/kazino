@@ -94,7 +94,7 @@
     .case-art-card {
       box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.45);
     }
-    /* Тряска экрана при взрыве кометы */
+    /* Тряска экрана при взрыве / крушении */
     @keyframes cometCrashShake {
       0%, 100% { transform: translate(0, 0); }
       15% { transform: translate(-6px, 4px); }
@@ -113,7 +113,6 @@
   <div class="mobile-shell" id="app">
     <!-- ==================== СИСТЕМНАЯ ШАПКА TMA ==================== -->
     <div class="sticky top-0 z-40 bg-[#0B0D12]/85 backdrop-blur-md border-b border-[#1D2230]">
-      <!-- Полоса Telegram Mini App -->
       <div class="flex items-center justify-between px-3 pt-2.5 pb-1.5">
         <button onclick="handleTopLeftAction()" id="top-left-btn" class="w-8 h-8 rounded-full bg-[#161B26] border border-[#262E40] flex items-center justify-center text-xs font-bold text-gray-300 active:scale-95">
           ✕
@@ -127,10 +126,9 @@
         </button>
       </div>
 
-      <!-- Панель пользователя и баланса (фиксирована на всех экранах) -->
+      <!-- Панель пользователя и баланса -->
       <div class="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-[#141821] via-[#181D29] to-[#141821] border-t border-[#1D2230]">
         <div class="flex items-center gap-2.5">
-          <!-- Кнопка Аватар -> открывает Профиль (подтягивается из Telegram WebApp) -->
           <button onclick="navigateTo('profile')" id="header-avatar-btn" class="w-11 h-11 rounded-full wire-box gold-border overflow-hidden flex items-center justify-center text-[8px] font-bold text-amber-300 text-center leading-tight active:scale-95 shrink-0">
             [ АВАТАР ]
           </button>
@@ -149,7 +147,6 @@
           </div>
         </div>
 
-        <!-- Кнопка Пополнить -->
         <button onclick="openDepositModal()" class="px-3.5 py-2 rounded-xl bg-sky-100 hover:bg-white text-[#0B0D12] font-bold text-xs flex items-center gap-1.5 shadow-sm active:scale-95">
           <span class="text-[10px] font-extrabold border border-[#0B0D12] rounded px-1">+</span>
           <span>Пополнить</span>
@@ -218,7 +215,6 @@
           </div>
         </div>
 
-        <!-- Блок автоматической конвертации в GRAMM -->
         <div id="deposit-conversion-box" class="bg-[#0B0D12] border border-sky-500/30 rounded-xl p-3 flex items-center justify-between">
           <div>
             <div class="text-[10px] text-gray-400">Мгновенно зачислится на баланс:</div>
@@ -295,14 +291,8 @@
       cometBet: 0.30,
       cometAutoCashout: '2.00×',
       cometAutoBet: false,
-      plinkoDiff: 'Средняя',
-      plinkoCurrency: 'GRAM',
-      towerDiff: 'Средняя',
-      upgradeTab: 'ОДНА ЦЕЛЬ',
-      upgradeMult: '×2',
-      mineBet: 0.5,
-      mineTurbo: false,
-      mineEmptySpins: 0,
+      moonBet: 0.30,
+      aeroBet: 0.50,
       incognito: false,
       lang: 'Русский',
       currency: 'GRAM',
@@ -336,15 +326,15 @@
     }
 
     // ==================== ЗВУКОВЫЕ ЭФФЕКТЫ (WEB AUDIO API) ====================
-    function playCometSound(type) {
+    function playGameSound(type) {
       if (!state.soundEnabled) return;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
-        if (!window._cometAudioCtx) {
-          window._cometAudioCtx = new AudioCtx();
+        if (!window._gameAudioCtx) {
+          window._gameAudioCtx = new AudioCtx();
         }
-        const ctx = window._cometAudioCtx;
+        const ctx = window._gameAudioCtx;
         if (ctx.state === 'suspended') ctx.resume();
 
         const now = ctx.currentTime;
@@ -360,6 +350,31 @@
           gain.connect(ctx.destination);
           osc.start(now);
           osc.stop(now + 0.5);
+        } else if (type === 'jump') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(260, now);
+          osc.frequency.exponentialRampToValueAtTime(620, now + 0.14);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        } else if (type === 'coin') {
+          [987.77, 1318.51].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+            gain.gain.setValueAtTime(0.09, now + idx * 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.16);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.05);
+            osc.stop(now + idx * 0.05 + 0.17);
+          });
         } else if (type === 'cashout') {
           [587.33, 880].forEach((freq, idx) => {
             const osc = ctx.createOscillator();
@@ -668,10 +683,10 @@
     function updateBalanceUI() {
       document.getElementById('balance-gram').textContent = formatNum(state.balance);
       document.getElementById('balance-stars').textContent = Math.floor(state.balance * state.starsPerGram);
-      const cometBalEl = document.getElementById('comet-header-bal');
-      if (cometBalEl) {
-        cometBalEl.innerHTML = `${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}`;
-      }
+      ['comet-header-bal', 'moon-header-bal', 'aero-header-bal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = `${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}`;
+      });
     }
 
     function showToast(msg) {
@@ -754,7 +769,8 @@
       updateBalanceUI();
       closeDepositModal();
       showToast(`${sourceText} +${formatNum(gramAmount)} GRAMM зачислено!`);
-      if (state.screen !== 'game-comet') {
+      const activeGames = ['game-comet', 'game-moon', 'game-aerodrome'];
+      if (!activeGames.includes(state.screen)) {
         renderScreen();
       }
     }
@@ -793,10 +809,14 @@
       }
     }
 
+    function stopAllMiniGames() {
+      stopCometEngine();
+      stopMoonEngine();
+      stopAeroEngine();
+    }
+
     function navigateTo(screenName, payload = null) {
-      if (state.screen === 'game-comet' && screenName !== 'game-comet') {
-        stopCometEngine();
-      }
+      stopAllMiniGames();
       state.prevScreen = state.screen;
       state.screen = screenName;
       if (payload) {
@@ -843,23 +863,13 @@
           container.innerHTML = renderGameComet();
           initCometEngine();
           break;
-        case 'game-pvp':
-          container.innerHTML = renderGamePvp();
+        case 'game-moon':
+          container.innerHTML = renderGameMoon();
+          initMoonEngine();
           break;
-        case 'game-plinko':
-          container.innerHTML = renderGamePlinko();
-          break;
-        case 'game-tower':
-          container.innerHTML = renderGameTower();
-          break;
-        case 'game-upgrade':
-          container.innerHTML = renderGameUpgrade();
-          break;
-        case 'game-mine':
-          container.innerHTML = renderGameMine();
-          break;
-        case 'case-battles':
-          container.innerHTML = renderCaseBattles();
+        case 'game-aerodrome':
+          container.innerHTML = renderGameAerodrome();
+          initAeroEngine();
           break;
         case 'inventory':
           container.innerHTML = renderInventory();
@@ -889,7 +899,7 @@
         : casesData.filter(c => c.cat === state.caseFilter);
 
       return `
-        <!-- Блок 1: Live-лента выпадений и онлайн 100+ -->
+        <!-- Live-лента выпадений и онлайн -->
         <section class="bg-[#141821] border border-purple-500/35 rounded-2xl p-3 space-y-2.5">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2.5">
@@ -929,104 +939,60 @@
           </div>
         </section>
 
-        <!-- Блок 2: Баннер Игра 1 Комета -->
-        <button onclick="navigateTo('game-comet')" class="w-full text-left bg-gradient-to-r from-[#171329] via-[#1C1635] to-[#141821] border border-purple-500/50 rounded-2xl p-3.5 relative overflow-hidden active:scale-99 transition shadow-lg">
-          <div class="flex items-center justify-between mb-3">
-            <span class="px-2 py-0.5 rounded-full bg-white text-[#0B0D12] text-[10px] font-extrabold">ХИТ</span>
-            <span class="text-lg font-extrabold text-purple-300">☄️ 19.80×</span>
+        <!-- Блок мини-игр (только 3 игры: Комета, Moon Jump, Аэродром) -->
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-white">Мини-игры</h2>
+            <span class="text-[10px] text-purple-300 font-semibold">3 режима</span>
           </div>
-          <div class="flex items-end justify-between">
-            <div>
-              <div class="text-[10px] text-purple-300 font-semibold uppercase">Crash • Полёт кометы</div>
-              <div class="text-base font-extrabold text-white">Игра 1: КОМЕТА</div>
-            </div>
-            <span class="px-3 py-1.5 rounded-xl bg-purple-500/20 border border-purple-400/60 text-[10px] font-extrabold text-purple-200">
-              ИГРАТЬ ▶
-            </span>
-          </div>
-        </button>
 
-        <!-- Блок 3: Баннер Игра 2 PVP -->
-        <button onclick="navigateTo('game-pvp')" class="w-full text-left bg-[#141821] border border-sky-500/40 rounded-2xl p-3.5 active:scale-99 transition">
-          <div class="flex items-center justify-between mb-2">
-            <span class="px-2 py-0.5 rounded-full bg-white text-[#0B0D12] text-[10px] font-extrabold">НОВОЕ</span>
-            <span class="text-[10px] text-gray-400 font-semibold">Блок 3 • Баннер</span>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <div class="text-base font-extrabold text-white">Игра 2: PVP</div>
-              <div class="text-[11px] text-gray-400">Режим сражений</div>
+          <!-- Игра 1: Комета -->
+          <button onclick="navigateTo('game-comet')" class="w-full text-left bg-gradient-to-r from-[#171329] via-[#1C1635] to-[#141821] border border-purple-500/50 rounded-2xl p-3.5 relative overflow-hidden active:scale-99 transition shadow-lg">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="px-2 py-0.5 rounded-full bg-white text-[#0B0D12] text-[10px] font-extrabold">ХИТ</span>
+              <span class="text-base font-extrabold text-purple-300">☄️ 19.80×</span>
             </div>
-            <div class="flex items-center gap-1.5">
-              <span class="px-2.5 py-1.5 rounded-lg wire-box cyan-border text-[10px] font-bold text-sky-300">[ SOLO ]</span>
-              <span class="text-xs font-extrabold text-amber-400">VS</span>
-              <span class="px-2.5 py-1.5 rounded-lg wire-box gold-border text-[10px] font-bold text-amber-300">[ TEAM ]</span>
-            </div>
-          </div>
-        </button>
-
-        <!-- Блок 4: Горизонтальная лента игр -->
-        <section class="bg-[#141821] border border-[#252D3F] rounded-2xl p-3 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="text-xs font-extrabold text-white shrink-0">Блок 4: ИГРЫ</div>
-            <div class="flex-1 overflow-hidden bg-[#0B0D12] border border-[#22293A] rounded-full px-2.5 py-0.5">
-              <div class="animate-marquee text-[10px] text-gray-300 font-medium">
-                <span class="text-rose-400 font-bold mr-1">● LIVE</span> • x1,83 • ШАХТА x0,68 • КОЛПАКИ x2,6 • ПЛИНКО x10 • &nbsp;&nbsp;&nbsp;
-                <span class="text-rose-400 font-bold mr-1">● LIVE</span> • x1,83 • ШАХТА x0,68 • КОЛПАКИ x2,6 • ПЛИНКО x10 •
+            <div class="flex items-end justify-between">
+              <div>
+                <div class="text-[10px] text-purple-300 font-semibold uppercase">Crash • Старт 10 сек</div>
+                <div class="text-base font-extrabold text-white">КОМЕТА</div>
               </div>
+              <span class="px-3 py-1.5 rounded-xl bg-purple-500/20 border border-purple-400/60 text-[10px] font-extrabold text-purple-200">
+                ИГРАТЬ ▶
+              </span>
             </div>
-            <button onclick="navigateTo('game-plinko')" class="w-6 h-6 rounded-full bg-[#1D2332] border border-[#2E374C] text-xs font-bold text-gray-300 shrink-0">
-              &gt;
-            </button>
-          </div>
+          </button>
 
-          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            <button onclick="navigateTo('game-plinko')" class="min-w-[104px] h-20 rounded-xl wire-box cyan-border p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
-              <span class="text-[9px] text-sky-400 font-bold">[ КАРТОЧКА ]</span>
-              <span class="text-xs font-bold text-white">Игра 3: Плинко</span>
+          <!-- Игра 2 и Игра 3 в 2 колонки: Moon Jump и Аэродром -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="navigateTo('game-moon')" class="text-left bg-gradient-to-br from-[#0F1E2E] via-[#13253A] to-[#141821] border border-sky-400/45 rounded-2xl p-3 flex flex-col justify-between h-28 active:scale-98 transition shadow-md">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded-full bg-sky-400 text-[#0B0D12] text-[9px] font-extrabold">ARCADE</span>
+                <span class="text-base">🧑‍🚀</span>
+              </div>
+              <div>
+                <div class="text-[10px] text-sky-300 font-semibold">Прыжки по блокам</div>
+                <div class="text-sm font-extrabold text-white mt-0.5">MOON JUMP</div>
+              </div>
             </button>
-            <button onclick="navigateTo('game-tower')" class="min-w-[104px] h-20 rounded-xl wire-box gold-border p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
-              <span class="text-[9px] text-amber-400 font-bold">[ КАРТОЧКА ]</span>
-              <span class="text-xs font-bold text-white">Игра 4: Башня</span>
-            </button>
-            <button onclick="navigateTo('game-upgrade')" class="min-w-[104px] h-20 rounded-xl wire-box p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
-              <span class="text-[9px] text-emerald-400 font-bold">[ КАРТОЧКА ]</span>
-              <span class="text-xs font-bold text-white">Игра 5: Улучшить</span>
-            </button>
-            <button onclick="navigateTo('game-mine')" class="min-w-[104px] h-20 rounded-xl wire-box p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
-              <span class="text-[9px] text-amber-300 font-bold">[ КАРТОЧКА ]</span>
-              <span class="text-xs font-bold text-white">Игра 6: Шахта</span>
-            </button>
-            <button onclick="showToast('Игра 7: Рулетка (в разработке)')" class="min-w-[104px] h-20 rounded-xl wire-box p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
-              <span class="text-[9px] text-gray-400 font-bold">[ КАРТОЧКА ]</span>
-              <span class="text-xs font-bold text-white">Игра 7: Рулетка</span>
-            </button>
-            <button onclick="showToast('Игра 8: Колпаки (в разработке)')" class="min-w-[104px] h-20 rounded-xl wire-box p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
-              <span class="text-[9px] text-gray-400 font-bold">[ КАРТОЧКА ]</span>
-              <span class="text-xs font-bold text-white">Игра 8: Колпаки</span>
+
+            <button onclick="navigateTo('game-aerodrome')" class="text-left bg-gradient-to-br from-[#10242A] via-[#162C34] to-[#141821] border border-amber-400/45 rounded-2xl p-3 flex flex-col justify-between h-28 active:scale-98 transition shadow-md">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded-full bg-amber-400 text-[#0B0D12] text-[9px] font-extrabold">FLIGHT</span>
+                <span class="text-base">✈️</span>
+              </div>
+              <div>
+                <div class="text-[10px] text-amber-300 font-semibold">Крейсер • Монеты</div>
+                <div class="text-sm font-extrabold text-white mt-0.5">АЭРОДРОМ</div>
+              </div>
             </button>
           </div>
         </section>
 
-        <!-- Блок 5: Батлы кейсов -->
-        <button onclick="navigateTo('case-battles')" class="w-full text-left bg-[#141821]/90 backdrop-blur-sm border border-purple-500/30 rounded-2xl p-3.5 flex items-center justify-between gap-3 active:scale-99 transition">
-          <div class="space-y-1">
-            <div class="text-[10px] text-purple-300 font-semibold">Блок 5</div>
-            <div class="text-sm font-extrabold text-white">Батлы кейсов</div>
-            <div class="text-[11px] text-gray-400 leading-snug">Чьи призы дороже, тот и забирает всё</div>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <span class="px-2 py-2.5 rounded-lg wire-box text-[9px] font-bold text-gray-300">[КЕЙС 1]</span>
-            <span class="text-xs font-bold text-purple-400">⚔</span>
-            <span class="px-2 py-2.5 rounded-lg wire-box text-[9px] font-bold text-gray-300">[КЕЙС 2]</span>
-            <span class="text-gray-400 text-xs ml-1">&gt;</span>
-          </div>
-        </button>
-
-        <!-- Блок 6: Раздел Кейсы -->
+        <!-- Раздел Кейсы -->
         <section class="space-y-2.5 pt-1">
           <div class="flex items-center justify-between">
-            <h2 class="text-base font-extrabold text-white">Блок 6: Кейсы</h2>
+            <h2 class="text-base font-extrabold text-white">Кейсы</h2>
             <span class="text-[11px] text-gray-400">Всего: ${filteredCases.length}</span>
           </div>
 
@@ -1095,24 +1061,6 @@
           <button onclick="state.soundEnabled = !state.soundEnabled; showToast('Звук: ' + (state.soundEnabled ? 'ВКЛ' : 'ВЫКЛ'))" class="w-9 h-9 rounded-xl bg-[#141821] border border-[#262E40] flex items-center justify-center text-[10px] font-bold text-gray-300 active:scale-95">
             [ЗВУК]
           </button>
-        </div>
-
-        <div class="bg-[#141821] border border-sky-500/30 rounded-2xl p-2.5 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">● Live</span>
-            <span class="text-[10px] text-gray-400">Последние открытия</span>
-          </div>
-          <div class="grid grid-cols-6 gap-1.5">
-            ${[1,2,3,4,5,6].map(i => `
-              <div class="aspect-square rounded-lg wire-box cyan-border flex items-center justify-center text-[8px] font-bold text-sky-300 text-center">
-                [Item ${i}]
-              </div>
-            `).join('')}
-          </div>
-          <div class="flex items-center justify-between text-[10px] text-gray-300 bg-[#0B0D12] rounded-lg px-2.5 py-1 border border-[#22293A]">
-            <span>wave • Item 4 (16,18 G)</span>
-            <span class="text-amber-300">ton_holder • Item 1</span>
-          </div>
         </div>
 
         <div id="roulette-viewport" class="bg-[#141821] border border-[#283145] rounded-2xl p-3 relative overflow-hidden">
@@ -1330,13 +1278,15 @@
       }, durationMs);
     }
 
-    // ==================== ЭКРАН 3: ИГРА 1 КОМЕТА (CASINO CRASH С ПОЛЁТОМ И ВЗРЫВОМ) ====================
+    // =========================================================================
+    // ==================== ИГРА 1: КОМЕТА (ТАЙМЕР 10 СЕК) =====================
+    // =========================================================================
     const cometGame = {
       phase: 'waiting', // 'waiting' | 'flying' | 'crashed'
       multiplier: 1.00,
       crashPoint: 2.45,
       phaseStartTime: 0,
-      waitDuration: 4500,
+      waitDuration: 10000, // 10 секунд ожидания перед стартом
       history: [
         { val: 19.80, high: true },
         { val: 1.60, high: false },
@@ -1344,8 +1294,8 @@
         { val: 1.07, high: false },
         { val: 4.53, high: true }
       ],
-      playerBet: null, // { amount, cashedOut, cashoutMult, winAmount }
-      queuedBet: null, // ставка, поставленная во время текущего полёта на следующий раунд
+      playerBet: null,
+      queuedBet: null,
       liveBets: [],
       stars: [],
       trailParticles: [],
@@ -1353,12 +1303,10 @@
       shockwaves: [],
       cometX: 48,
       cometY: 165,
-      cometAngle: -0.45,
       rafId: null
     };
 
     function generateCrashPoint() {
-      // Реалистичное казино-распределение множителей (3% мгновенный краш ~1.00x-1.05x, редкие иксы до 35x)
       const r = Math.random();
       if (r < 0.04) return +(1.00 + Math.random() * 0.06).toFixed(2);
       const raw = 0.96 / (1 - Math.random() * 0.965);
@@ -1388,8 +1336,8 @@
     function renderGameComet() {
       return `
         <div class="flex items-center justify-between">
-          <div class="text-[10px] font-bold tracking-widest text-purple-300 uppercase">09 / ULTRAVIOLET • CRASH</div>
-          <span class="text-[10px] text-emerald-400 font-bold">● Provably Fair</span>
+          <div class="text-[10px] font-bold tracking-widest text-purple-300 uppercase">CRASH • ПОЛЁТ КОМЕТЫ</div>
+          <span class="text-[10px] text-emerald-400 font-bold">● Старт 10 сек</span>
         </div>
 
         <div class="flex items-center justify-between gap-2">
@@ -1398,10 +1346,9 @@
             <span class="text-lg font-extrabold text-white">КОМЕТА</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <button id="comet-sound-btn" onclick="toggleCometSound()" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+            <button id="comet-sound-btn" onclick="toggleGameSoundBtn('comet-sound-btn')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
               ${state.soundEnabled ? '🔊' : '🔇'}
             </button>
-            <button onclick="showToast('Заберите ставку до того, как комета взорвётся!')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-gray-300 active:scale-95">?</button>
             <div id="comet-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-sky-500/30 text-xs font-bold text-sky-400 flex items-center gap-1">
               ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
             </div>
@@ -1415,15 +1362,15 @@
         <div id="comet-stage-box" class="h-52 rounded-2xl border border-purple-500/50 bg-[#080911] relative overflow-hidden shadow-[inset_0_0_40px_rgba(139,92,246,0.18)]">
           <canvas id="comet-canvas" class="w-full h-full block"></canvas>
 
-          <!-- Оверлей обратного отсчёта перед стартом -->
+          <!-- Оверлей обратного отсчёта 10 секунд -->
           <div id="comet-wait-overlay" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none bg-[#080911]/45 backdrop-blur-[1px]">
-            <div class="text-[10px] font-extrabold tracking-widest text-purple-300 mb-2">ЗАПУСК КОМЕТЫ ЧЕРЕЗ</div>
+            <div class="text-[10px] font-extrabold tracking-widest text-purple-300 mb-2">СТАРТ КОМЕТЫ ЧЕРЕЗ</div>
             <div class="relative w-16 h-16 flex items-center justify-center">
               <div class="absolute inset-0 rounded-full border-2 border-purple-500/30"></div>
-              <div id="comet-countdown-ring" class="absolute inset-0 rounded-full border-2 border-t-purple-300 border-r-purple-400 border-b-transparent border-l-transparent animate-spin"></div>
-              <span id="comet-countdown-num" class="text-2xl font-extrabold text-white">5</span>
+              <div class="absolute inset-0 rounded-full border-2 border-t-purple-300 border-r-purple-400 border-b-transparent border-l-transparent animate-spin"></div>
+              <span id="comet-countdown-num" class="text-2xl font-extrabold text-white">10</span>
             </div>
-            <div class="text-[10px] text-gray-400 mt-2">Принимаются ставки на раунд</div>
+            <div class="text-[10px] text-gray-400 mt-2">Приём ставок открыт</div>
           </div>
 
           <!-- Оверлей текущего множителя / краша -->
@@ -1471,12 +1418,10 @@
           </div>
         </div>
 
-        <!-- Главная кнопка действия (Ставка / Забрать / Отменить) -->
         <button id="comet-action-btn" onclick="handleCometAction()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-purple-300 to-indigo-400 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition">
           СДЕЛАТЬ СТАВКУ
         </button>
 
-        <!-- Живой список ставок игроков в текущем раунде -->
         <div class="space-y-1.5 pt-1">
           <div class="flex items-center justify-between">
             <div class="text-xs font-extrabold text-white">СТАВКИ <span id="comet-bets-count" class="text-gray-400 ml-1">0</span></div>
@@ -1487,9 +1432,9 @@
       `;
     }
 
-    function toggleCometSound() {
+    function toggleGameSoundBtn(btnId) {
       state.soundEnabled = !state.soundEnabled;
-      const btn = document.getElementById('comet-sound-btn');
+      const btn = document.getElementById(btnId);
       if (btn) btn.textContent = state.soundEnabled ? '🔊' : '🔇';
       showToast('Звук: ' + (state.soundEnabled ? 'ВКЛ' : 'ВЫКЛ'));
     }
@@ -1615,7 +1560,6 @@
           btn.textContent = `ПОСТАВИТЬ НА СЛЕДУЮЩИЙ РАУНД (${formatNum(state.cometBet)} GRAM)`;
         }
       } else {
-        // crashed
         if (cometGame.queuedBet) {
           btn.className = 'w-full py-3.5 rounded-2xl bg-amber-500/20 border border-amber-400 text-amber-200 font-extrabold text-sm active:scale-98 transition';
           btn.textContent = `СТАВКА ПРИНЯТА: ${formatNum(cometGame.queuedBet)} GRAM`;
@@ -1654,7 +1598,7 @@
 
       state.balance = +(state.balance + winAmount).toFixed(2);
       updateBalanceUI();
-      playCometSound('cashout');
+      playGameSound('cashout');
       showToast(`Успешный вывод на ${mult.toFixed(2)}×! Выигрыш: +${formatNum(winAmount)} GRAM`);
 
       const winBadge = document.getElementById('comet-live-win-badge');
@@ -1669,7 +1613,6 @@
     function handleCometAction() {
       if (cometGame.phase === 'waiting') {
         if (cometGame.playerBet) {
-          // Отмена ставки до старта
           state.balance = +(state.balance + cometGame.playerBet.amount).toFixed(2);
           cometGame.playerBet = null;
           updateBalanceUI();
@@ -1733,7 +1676,6 @@
 
       generateBotCometBets();
 
-      // Если была отложенная ставка или включена автоставка
       if (cometGame.queuedBet) {
         cometGame.playerBet = {
           amount: cometGame.queuedBet,
@@ -1767,7 +1709,7 @@
       cometGame.phaseStartTime = performance.now();
       cometGame.trailParticles = [];
 
-      playCometSound('launch');
+      playGameSound('launch');
 
       const waitOverlay = document.getElementById('comet-wait-overlay');
       const multOverlay = document.getElementById('comet-mult-overlay');
@@ -1792,9 +1734,8 @@
       cometGame.multiplier = cometGame.crashPoint;
       cometGame.phaseStartTime = performance.now();
 
-      playCometSound('crash');
+      playGameSound('crash');
 
-      // Добавляем в историю раундов
       cometGame.history.unshift({
         val: cometGame.crashPoint,
         high: cometGame.crashPoint >= 2.0
@@ -1802,7 +1743,6 @@
       if (cometGame.history.length > 8) cometGame.history.pop();
       updateCometHistoryUI();
 
-      // Эффект тряски контейнера
       const stageBox = document.getElementById('comet-stage-box');
       if (stageBox) {
         stageBox.classList.remove('crash-shake');
@@ -1810,7 +1750,6 @@
         stageBox.classList.add('crash-shake');
       }
 
-      // Обновляем UI множителя на красный КРАШ
       const statusPill = document.getElementById('comet-status-pill');
       const multText = document.getElementById('comet-mult-text');
       if (statusPill) {
@@ -1822,7 +1761,6 @@
         multText.textContent = `${cometGame.crashPoint.toFixed(2)}×`;
       }
 
-      // Создаём взрыв осколков и ударные волны в текущей точке кометы
       const cx = cometGame.cometX;
       const cy = cometGame.cometY;
       cometGame.shockwaves.push({ x: cx, y: cy, radius: 6, maxRadius: 135, alpha: 1.0, color: '#fb7185' });
@@ -1856,7 +1794,6 @@
       const canvas = document.getElementById('comet-canvas');
       if (!canvas) return;
 
-      // Инициализируем звёзды фона
       cometGame.stars = Array.from({ length: 45 }, () => ({
         x: Math.random() * 400,
         y: Math.random() * 220,
@@ -1893,7 +1830,6 @@
         ctx.save();
         ctx.scale(dpr, dpr);
 
-        // Фон ночного космоса с радиальным свечением
         const bgGrad = ctx.createRadialGradient(W * 0.72, H * 0.28, 12, W * 0.5, H * 0.5, W * 0.85);
         if (cometGame.phase === 'crashed') {
           bgGrad.addColorStop(0, '#361124');
@@ -1907,7 +1843,6 @@
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, W, H);
 
-        // Сетка координат (как в казино crash-играх)
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
         ctx.lineWidth = 1;
         const gridStep = 34;
@@ -1925,7 +1860,6 @@
           ctx.stroke();
         }
 
-        // Движущиеся звёзды (параллакс ускоряется во время полёта)
         const speedMult = cometGame.phase === 'flying' ? 2.6 : 0.4;
         cometGame.stars.forEach(s => {
           s.x -= s.speed * speedMult;
@@ -1939,7 +1873,6 @@
           ctx.fill();
         });
 
-        // Логика фаз раунда
         const elapsed = now - cometGame.phaseStartTime;
 
         if (cometGame.phase === 'waiting') {
@@ -1949,7 +1882,6 @@
           if (numEl && numEl.textContent !== String(secLeft)) {
             numEl.textContent = secLeft;
           }
-          // Пульсирующая комета на стартовой площадке внизу слева
           const pulse = Math.sin(now * 0.008) * 3;
           drawCometBody(ctx, 42, H - 34 + pulse, -0.45, 1.0, now);
 
@@ -1957,12 +1889,10 @@
             startCometFlyingPhase();
           }
         } else if (cometGame.phase === 'flying') {
-          // Экспоненциальный рост коэффициента со временем
           const tSec = elapsed / 1000;
           const nextMult = +(Math.pow(Math.E, 0.135 * tSec)).toFixed(2);
           cometGame.multiplier = Math.max(1.00, nextMult);
 
-          // Проверка автовывода игрока
           if (
             cometGame.playerBet &&
             !cometGame.playerBet.cashedOut &&
@@ -1974,7 +1904,6 @@
             }
           }
 
-          // Автовывод ботов по их целям
           let botsChanged = false;
           cometGame.liveBets.forEach(b => {
             if (!b.cashedOut && cometGame.multiplier >= b.targetMult) {
@@ -1985,7 +1914,6 @@
           });
           if (botsChanged) updateCometBetsListUI();
 
-          // Обновление текста множителя и кнопки забора
           const multText = document.getElementById('comet-mult-text');
           if (multText) {
             multText.textContent = `${cometGame.multiplier.toFixed(2)}×`;
@@ -1999,7 +1927,6 @@
             updateCometActionButton();
           }
 
-          // Вычисление координат параболической траектории кометы
           const progress = Math.min(1, tSec / 7.5);
           const easeX = 1 - Math.pow(1 - progress, 1.55);
           const easeY = Math.pow(progress, 1.35);
@@ -2009,7 +1936,6 @@
           const maxX = W - 64;
           const maxY = 42;
 
-          // Лёгкое живое парение в верхней точке при высоких иксах
           const hoverX = progress >= 0.98 ? Math.sin(now * 0.004) * 6 : 0;
           const hoverY = progress >= 0.98 ? Math.cos(now * 0.005) * 5 : 0;
 
@@ -2018,10 +1944,8 @@
           cometGame.cometX = curX;
           cometGame.cometY = curY;
 
-          // Отрисовка светящейся параболы траектории и градиентной заливки под ней
           drawFlightTrajectory(ctx, startX, startY, curX, curY, H);
 
-          // Генерация частиц плазменного шлейфа
           for (let p = 0; p < 3; p++) {
             cometGame.trailParticles.push({
               x: curX - 8 + (Math.random() - 0.5) * 8,
@@ -2037,16 +1961,13 @@
           updateAndDrawTrail(ctx);
           drawCometBody(ctx, curX, curY, -0.52, Math.min(1.3, 1 + tSec * 0.03), now);
 
-          // Проверка достижения точки взрыва
           if (cometGame.multiplier >= cometGame.crashPoint) {
             triggerCometCrashPhase();
           }
         } else if (cometGame.phase === 'crashed') {
-          // Отрисовка угасающего следа, ударных волн и разлетающихся осколков кометы
           updateAndDrawTrail(ctx);
           updateAndDrawExplosion(ctx);
 
-          // Через 3.2 секунды запускаем следующий раунд
           if (elapsed >= 3200) {
             startCometWaitingPhase();
           }
@@ -2063,7 +1984,6 @@
       const cpX = sx + (cx - sx) * 0.58;
       const cpY = sy - (sy - cy) * 0.14;
 
-      // Полупрозрачный градиент под кривой
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(sx, sy);
@@ -2078,7 +1998,6 @@
       ctx.fillStyle = areaGrad;
       ctx.fill();
 
-      // Светящаяся линия траектории
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.quadraticCurveTo(cpX, cpY, cx, cy);
@@ -2124,7 +2043,6 @@
       ctx.rotate(angle);
       ctx.scale(scale, scale);
 
-      // Внешнее ореольное свечение
       const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 34);
       aura.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
       aura.addColorStop(0.35, 'rgba(192, 132, 252, 0.65)');
@@ -2135,7 +2053,6 @@
       ctx.arc(0, 0, 34, 0, Math.PI * 2);
       ctx.fill();
 
-      // Огненный реактивный конус хвоста
       const flicker = Math.sin(now * 0.04) * 5;
       const tailGrad = ctx.createLinearGradient(-44 - flicker, 0, 6, 0);
       tailGrad.addColorStop(0, 'rgba(168, 85, 247, 0)');
@@ -2150,7 +2067,6 @@
       ctx.closePath();
       ctx.fill();
 
-      // Раскалённое ядро кометы с кратерами
       const coreGrad = ctx.createRadialGradient(3, -3, 2, 0, 0, 13);
       coreGrad.addColorStop(0, '#ffffff');
       coreGrad.addColorStop(0.45, '#fde047');
@@ -2164,7 +2080,6 @@
       ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Блик на ядре
       ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
       ctx.beginPath();
       ctx.arc(4, -4, 3.5, 0, Math.PI * 2);
@@ -2174,7 +2089,6 @@
     }
 
     function updateAndDrawExplosion(ctx) {
-      // Ударные волны
       for (let i = cometGame.shockwaves.length - 1; i >= 0; i--) {
         const sw = cometGame.shockwaves[i];
         sw.radius += 4.6;
@@ -2193,12 +2107,11 @@
         ctx.restore();
       }
 
-      // Осколки и искры взрыва
       for (let i = cometGame.explosionParticles.length - 1; i >= 0; i--) {
         const ep = cometGame.explosionParticles[i];
         ep.x += ep.vx;
         ep.y += ep.vy;
-        ep.vy += 0.08; // лёгкая гравитация осколков
+        ep.vy += 0.08;
         ep.vx *= 0.97;
         ep.rot += ep.rotSpeed;
         ep.alpha -= ep.decay;
@@ -2217,7 +2130,6 @@
         ctx.shadowBlur = 10;
 
         if (ep.isShard) {
-          // Угловатый осколок кометы
           ctx.beginPath();
           ctx.moveTo(-ep.size, -ep.size * 0.6);
           ctx.lineTo(ep.size * 1.1, 0);
@@ -2240,380 +2152,1160 @@
       }
     }
 
-    // -------------------- ЭКРАН 4: ИГРА 2 PVP --------------------
-    function renderGamePvp() {
+    // =========================================================================
+    // ============== ИГРА 2: MOON JUMP (ПРЫЖКИ ПО БЛОКАМ ВВЕРХ) ================
+    // =========================================================================
+    const moonGame = {
+      status: 'idle', // 'idle' | 'playing' | 'gameover'
+      bet: 0.30,
+      multiplier: 1.00,
+      altitude: 0,
+      player: { x: 180, y: 240, vx: 0, vy: 0, radius: 13, facing: 1 },
+      platforms: [],
+      particles: [],
+      stars: [],
+      moveDir: 0,
+      rafId: null
+    };
+
+    function renderGameMoon() {
       return `
         <div class="flex items-center justify-between">
-          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
-          <div class="text-sm font-extrabold text-white">Игра 2: PVP Сражения</div>
-          <span class="w-8"></span>
+          <div class="text-[10px] font-bold tracking-widest text-sky-300 uppercase">MOON JUMP • ПРЫЖКИ ПО БЛОКАМ</div>
+          <span class="text-[10px] text-emerald-400 font-bold">● Вывод в любой момент</span>
         </div>
 
-        <div class="grid grid-cols-2 gap-2.5">
-          <div class="bg-[#141821] border border-sky-500/40 rounded-2xl p-3 space-y-2 text-center">
-            <div class="h-24 rounded-xl wire-box cyan-border flex items-center justify-center text-xs font-extrabold text-sky-300">[ АРЕНА SOLO ]</div>
-            <div class="text-sm font-extrabold text-white">SOLO 1×1</div>
-            <div class="text-[11px] text-gray-400 flex items-center justify-center gap-1">Банк: ${gemIcon('w-3 h-3')} 12,40</div>
-            <button onclick="placeGenericBet(0.2, 'PVP SOLO')" class="w-full py-2 rounded-xl bg-sky-500/20 border border-sky-400 text-sky-300 text-xs font-bold">Войти SOLO</button>
-          </div>
-          <div class="bg-[#141821] border border-amber-500/40 rounded-2xl p-3 space-y-2 text-center">
-            <div class="h-24 rounded-xl wire-box gold-border flex items-center justify-center text-xs font-extrabold text-amber-300">[ АРЕНА TEAM ]</div>
-            <div class="text-sm font-extrabold text-white">TEAM 2×2</div>
-            <div class="text-[11px] text-gray-400 flex items-center justify-center gap-1">Банк: ${gemIcon('w-3 h-3')} 48,00</div>
-            <button onclick="placeGenericBet(0.2, 'PVP TEAM')" class="w-full py-2 rounded-xl bg-amber-500/20 border border-amber-400 text-amber-300 text-xs font-bold">Войти TEAM</button>
-          </div>
-        </div>
-
-        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 space-y-2">
-          <div class="text-xs font-bold text-white">Активные дуэли</div>
-          ${[1, 2, 3].map(i => `
-            <div class="flex items-center justify-between bg-[#0B0D12] border border-[#22293A] rounded-xl p-2.5 text-xs">
-              <span>Комната #${100 + i} • 1/2 игроков</span>
-              <button onclick="placeGenericBet(0.15, 'PVP Дуэль')" class="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-bold">Присоединиться</button>
-            </div>
-          `).join('')}
-        </div>
-      `;
-    }
-
-    // -------------------- ЭКРАН 5: ИГРА 3 PLINKO --------------------
-    function renderGamePlinko() {
-      const mults = ['×30', '×10', '×3,6', '×1,82', '×1', '×0,5', '×0,3', '×0,5', '×1', '×1,82', '×3,6', '×10', '×30'];
-      return `
-        <div class="flex items-center justify-between">
-          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
-          <div class="text-center">
-            <div class="text-[9px] text-sky-400 font-bold tracking-widest">CRAZY DROP</div>
-            <div class="text-base font-extrabold text-white">PLINKO</div>
-          </div>
-          <button onclick="showToast('Звук')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[9px] font-bold text-gray-300">[ЗВ]</button>
-        </div>
-
-        <div class="bg-[#141821] border border-sky-400/40 rounded-2xl p-3 space-y-2.5">
-          <div class="h-44 rounded-xl wire-box cyan-border flex flex-col items-center justify-center text-center p-2">
-            <div class="text-xs font-bold text-sky-300">[ ПИРАМИДА ПИНЫ PLINKO ]</div>
-            <div class="text-[10px] text-gray-400 mt-1">12 рядов • Симуляция падения шарика</div>
-          </div>
-          <div class="grid grid-cols-13 gap-0.5 overflow-x-auto no-scrollbar">
-            <div class="flex gap-1 justify-between">
-              ${mults.map((m, idx) => `
-                <span class="px-1 py-1 rounded text-[8px] font-extrabold text-center flex-1 ${
-                  idx < 2 || idx > 10 ? 'bg-amber-400 text-[#0B0D12]' :
-                  idx === 2 || idx === 10 ? 'bg-pink-500 text-white' :
-                  'bg-sky-900/70 text-sky-200'
-                }">${m}</span>
-              `).join('')}
-            </div>
-          </div>
-          <div class="text-center py-1 rounded-full bg-[#0B0D12] border border-[#262E40] text-[10px] font-bold text-gray-300">
-            ВВЕДИТЕ СУММУ СТАВКИ
-          </div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2">
-          ${['Лёгкая', 'Средняя', 'Сложная'].map(d => `
-            <button onclick="state.plinkoDiff='${d}'; renderScreen()" class="py-2 rounded-xl text-xs font-bold transition ${
-              state.plinkoDiff === d
-                ? 'bg-sky-500/20 border border-sky-400 text-sky-300'
-                : 'bg-[#141821] border border-[#262E40] text-gray-400'
-            }">${d}</button>
-          `).join('')}
-        </div>
-
-        <div class="flex items-center gap-1.5">
-          <div class="flex-1 flex items-center justify-between bg-[#141821] border border-[#262E40] rounded-xl px-2.5 py-2">
-            <button class="w-6 h-6 rounded bg-[#1D2332] text-xs font-bold">-</button>
-            <span class="text-xs font-bold text-gray-300 flex items-center gap-1">${gemIcon('w-3.5 h-3.5')} Сумма</span>
-            <button class="w-6 h-6 rounded bg-[#1D2332] text-xs font-bold">+</button>
-          </div>
-          <button class="px-2.5 py-2.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-gray-300">½</button>
-          <button class="px-2.5 py-2.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-gray-300">×2</button>
-          <button class="px-2.5 py-2.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-gray-300">МАКС</button>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          <button onclick="state.plinkoCurrency='GRAM'; renderScreen()" class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 ${
-            state.plinkoCurrency === 'GRAM' ? 'bg-sky-500/20 border border-sky-400 text-sky-300' : 'bg-[#141821] border border-[#262E40] text-gray-400'
-          }">${gemIcon('w-3.5 h-3.5')} GRAM</button>
-          <button onclick="state.plinkoCurrency='Подарок'; renderScreen()" class="py-2 rounded-xl text-xs font-bold ${
-            state.plinkoCurrency === 'Подарок' ? 'bg-sky-500/20 border border-sky-400 text-sky-300' : 'bg-[#141821] border border-[#262E40] text-gray-400'
-          }">[ДАР] Подарок</button>
-        </div>
-
-        <div class="flex items-center justify-between text-[11px] text-gray-400 px-1">
-          <span class="flex items-center gap-1">Макс. выигрыш <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 300</strong></span>
-          <span>Авто ▾</span>
-        </div>
-
-        <button onclick="placeGenericBet(0.1, 'Plinko')" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-600 text-[#0B0D12] font-extrabold text-sm">
-          СДЕЛАТЬ СТАВКУ
-        </button>
-      `;
-    }
-
-    // -------------------- ЭКРАН 6: ИГРА 4 БАШНЯ (TOWER) --------------------
-    function renderGameTower() {
-      const levels = ['×34,59', '×23,06', '×15,37', '×10,25', '×6,83', '×4,55', '×3,03', '×2,02', '×1,35'];
-      return `
-        <div class="flex items-center justify-between">
-          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
-          <div class="text-base font-extrabold tracking-widest text-amber-200">— БАШНЯ —</div>
-          <div class="flex gap-1.5">
-            <button onclick="showToast('Правила Башни')" class="w-8 h-8 rounded-full bg-[#141821] border border-amber-500/40 text-xs font-bold text-amber-300">i</button>
-            <button onclick="showToast('Звук')" class="w-8 h-8 rounded-full bg-[#141821] border border-[#262E40] text-[9px] font-bold text-gray-300">[ЗВ]</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-4 gap-1 bg-[#141821] border border-[#262E40] rounded-xl p-1">
-          ${['Лёгкая', 'Средняя', 'Сложная', 'Экстрим'].map(d => `
-            <button onclick="state.towerDiff='${d}'; renderScreen()" class="py-1.5 rounded-lg text-[11px] font-bold transition ${
-              state.towerDiff === d
-                ? 'border border-amber-400 text-amber-300 bg-amber-400/10'
-                : 'text-gray-400'
-            }">${d}</button>
-          `).join('')}
-        </div>
-
-        <div class="space-y-1.5">
-          ${levels.map((mult, rIdx) => `
-            <div class="grid grid-cols-12 gap-1.5 items-center">
-              <div class="col-span-3 text-xs font-extrabold text-amber-100">${mult}</div>
-              <div class="col-span-9 grid grid-cols-3 gap-1.5">
-                ${[1, 2, 3].map(col => `
-                  <button onclick="showToast('Уровень ${9 - rIdx}, ячейка ${col} (${mult})')" class="h-7 rounded-lg bg-[#141821] border border-amber-500/30 hover:border-amber-400 active:scale-95"></button>
-                `).join('')}
-              </div>
-            </div>
-          `).join('')}
-        </div>
-
-        <div class="grid grid-cols-3 gap-2 bg-[#141821] border border-amber-500/30 rounded-2xl p-2.5 text-center text-[11px]">
-          <div>
-            <div class="text-gray-400">Ставка</div>
-            <div class="font-bold text-white mt-0.5">—</div>
-          </div>
-          <div class="border-x border-[#262E40]">
-            <div class="text-gray-400">Текущий множитель</div>
-            <div class="font-bold text-white mt-0.5">—</div>
-          </div>
-          <div>
-            <div class="text-gray-400">К получению</div>
-            <div class="font-bold text-white mt-0.5">—</div>
-          </div>
-        </div>
-
-        <button onclick="placeGenericBet(0.1, 'Башня')" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-300/80 to-amber-500/80 text-[#0B0D12] font-extrabold text-sm">
-          СДЕЛАТЬ СТАВКУ
-        </button>
-
-        <div class="flex items-center justify-between bg-[#141821] border border-[#262E40] rounded-xl px-2.5 py-2 text-xs">
-          <button class="w-6 h-6 rounded bg-[#1D2332] font-bold">-</button>
-          <span class="text-gray-300 font-bold flex items-center gap-1">${gemIcon('w-3.5 h-3.5')} Сумма</span>
-          <button class="w-6 h-6 rounded bg-[#1D2332] font-bold">+</button>
-          <span class="text-gray-400 font-bold">½</span>
-          <span class="text-gray-400 font-bold">×2</span>
-          <span class="text-gray-400 font-bold">МАКС</span>
-        </div>
-
-        <div class="flex items-center justify-between text-xs pt-0.5">
-          <div class="flex rounded-lg overflow-hidden border border-amber-500/40">
-            <span class="px-3 py-1 bg-amber-400/20 text-amber-300 font-bold">GRAM</span>
-            <span class="px-3 py-1 bg-[#141821] text-gray-400 font-bold">Подарок</span>
-          </div>
-          <span class="text-gray-400 flex items-center gap-1">Макс. выигрыш <strong class="text-amber-300 flex items-center gap-1">${gemIcon('w-3 h-3')} 300</strong></span>
-        </div>
-      `;
-    }
-
-    // -------------------- ЭКРАН 7: ИГРА 5 УЛУЧШИТЬ (UPGRADE) --------------------
-    function renderGameUpgrade() {
-      return `
-        <div class="flex items-center justify-between">
-          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
-          <div class="text-sm font-extrabold text-amber-200">Игра 5: Улучшить (Апгрейдер)</div>
-          <span class="w-8"></span>
-        </div>
-
-        <div class="flex flex-col items-center py-2">
-          <div class="w-52 h-52 rounded-full border-4 border-amber-400/60 bg-[#141821] flex flex-col items-center justify-between p-3 relative">
-            <span class="text-xs font-extrabold text-amber-300">100</span>
-            <div class="w-full flex justify-between text-xs font-bold text-amber-300 px-1">
-              <span>50</span>
-              <span class="text-gray-400">[ РУЛЕТКА ШАНСА ]</span>
-              <span>50</span>
-            </div>
-            <span class="text-xs font-extrabold text-amber-400">▲ 0</span>
-          </div>
-        </div>
-
-        <button onclick="placeGenericBet(0.1, 'Улучшение')" class="w-full py-3 rounded-2xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 font-extrabold text-base tracking-wide">
-          УЛУЧШИТЬ
-        </button>
-
-        <div class="grid grid-cols-3 gap-1 bg-[#141821] border border-amber-500/30 rounded-xl p-1">
-          ${['ОДНА ЦЕЛЬ', 'ДВЕ ЦЕЛИ', 'ДЖЕКПОТ'].map(t => `
-            <button onclick="state.upgradeTab='${t}'; renderScreen()" class="py-1.5 rounded-lg text-[10px] font-extrabold transition ${
-              state.upgradeTab === t
-                ? 'bg-emerald-600/30 border border-emerald-400 text-emerald-200'
-                : 'text-amber-200/70'
-            }">${t}</button>
-          `).join('')}
-        </div>
-
-        <div class="grid grid-cols-11 gap-2 items-center">
-          <div class="col-span-5 bg-[#141821] border border-amber-500/40 rounded-2xl p-2.5 text-center space-y-2">
-            <div class="h-16 rounded-xl wire-box cyan-border flex items-center justify-center text-sky-400 font-bold text-xs">[ СТАВКА ]</div>
-            <div class="text-[10px] font-extrabold text-amber-200">ВАША СТАВКА</div>
-          </div>
-          <div class="col-span-1 flex justify-center">
-            <span class="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-300 flex items-center justify-center text-xs font-bold">→</span>
-          </div>
-          <div class="col-span-5 bg-[#141821] border border-amber-500/40 rounded-2xl p-2.5 text-center space-y-2">
-            <div class="h-16 rounded-xl wire-box gold-border flex items-center justify-center text-amber-300 font-bold text-xs">[ ЦЕЛЬ ]</div>
-            <div class="text-[10px] font-extrabold text-amber-200">ВЫБРАТЬ ЦЕЛЬ</div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-5 gap-1.5">
-          ${['×2', '×4', '×8', '35%', '55%'].map(m => `
-            <button onclick="state.upgradeMult='${m}'; renderScreen()" class="py-2 rounded-xl text-xs font-extrabold transition ${
-              state.upgradeMult === m
-                ? 'bg-amber-400/20 border border-amber-400 text-amber-300'
-                : 'bg-[#141821] border border-amber-500/30 text-amber-200/70'
-            }">${m}</button>
-          `).join('')}
-        </div>
-
-        <div class="space-y-2">
-          <div class="text-center text-xs font-extrabold text-amber-200">— ЧТО УЛУЧШАЕМ —</div>
-          <button onclick="showToast('Выбор подарков из инвентаря')" class="w-full py-3 rounded-xl bg-[#141821] border border-amber-500/40 text-xs font-bold text-white">
-            Выбрать подарки
-          </button>
-          <div class="text-[11px] text-gray-400 flex items-center gap-1">Макс. выигрыш <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 300</strong></div>
-        </div>
-      `;
-    }
-
-    // -------------------- ЭКРАН 8: ИГРА 6 ШАХТА (MINE) --------------------
-    function renderGameMine() {
-      return `
-        <div class="flex items-center justify-between bg-[#141821] border border-amber-500/30 rounded-xl px-3 py-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <button onclick="navigateTo('home')" class="text-gray-300 font-bold">&lt;</button>
-            <span class="font-extrabold text-white">Шахта</span>
-          </div>
-          <span class="text-gray-300 flex items-center gap-1">Собрано <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 0</strong></span>
-        </div>
-
-        <div class="bg-[#141821] border border-amber-500/40 rounded-2xl p-3 space-y-3">
-          <div class="h-28 rounded-xl wire-box gold-border flex flex-col items-center justify-center text-center p-2">
-            <div class="text-xs font-extrabold text-amber-300">[ КОЛЕСО / БАРАБАН ШАХТЫ ]</div>
-            <div class="mt-2 px-3 py-1 rounded bg-[#262E40] border border-amber-400/50 text-xs font-bold text-white">✕</div>
-          </div>
-
-          <div class="grid grid-cols-7 gap-1">
-            ${Array.from({ length: 28 }).map((_, idx) => `
-              <div class="aspect-square rounded ${
-                idx === 10
-                  ? 'border border-sky-400 bg-sky-500/20 text-[8px] text-sky-300 flex items-center justify-center font-bold'
-                  : idx > 22
-                  ? 'bg-amber-900/40 border border-amber-600/40'
-                  : 'bg-[#1D2332] border border-[#2C354A]'
-              }">
-                ${idx === 10 ? '[Б]' : ''}
-              </div>
-            `).join('')}
-          </div>
-        </div>
-
-        <div class="flex items-center gap-2.5 px-1">
-          <div class="flex gap-1">
-            ${Array.from({ length: 7 }).map((_, i) => `
-              <span class="w-3 h-3 rounded-full border border-amber-400/60 ${i < state.mineEmptySpins ? 'bg-amber-400' : 'bg-transparent'}"></span>
-            `).join('')}
-          </div>
-          <span class="text-[10px] text-gray-400 leading-tight">После 7 пустых спинов подряд кирка выпадет наверняка</span>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <button onclick="showToast('Покупка кирки')" class="py-3 rounded-xl bg-[#141821] border border-amber-500/40 text-xs font-extrabold text-white">
-            [КИРКА] Купить кирку
-          </button>
-          <button onclick="spinMine()" class="py-3 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold active:scale-98 flex items-center justify-center gap-1">
-            Крутить ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.mineBet)}
-          </button>
-        </div>
-
-        <div class="flex items-center justify-between bg-[#141821] border border-[#262E40] rounded-xl px-3 py-2 text-xs">
-          <span class="text-gray-400">Ставка</span>
-          <div class="flex items-center gap-2">
-            <button onclick="state.mineBet = Math.max(0.1, +(state.mineBet - 0.1).toFixed(1)); renderScreen()" class="w-6 h-6 rounded bg-[#1D2332] font-bold">-</button>
-            <span class="font-extrabold text-sky-400 flex items-center gap-1">${gemIcon('w-3.5 h-3.5')} ${formatNum(state.mineBet)}</span>
-            <button onclick="state.mineBet = +(state.mineBet + 0.1).toFixed(1); renderScreen()" class="w-6 h-6 rounded bg-[#1D2332] font-bold">+</button>
+            <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white active:scale-95">&lt;</button>
+            <span class="text-lg font-extrabold text-white">MOON JUMP</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <span class="text-gray-400">Турбо</span>
-            <button onclick="state.mineTurbo = !state.mineTurbo; renderScreen()" class="w-9 h-5 rounded-full p-0.5 ${state.mineTurbo ? 'bg-amber-400' : 'bg-[#262E40]'}">
-              <div class="w-4 h-4 rounded-full bg-white transform ${state.mineTurbo ? 'translate-x-4' : 'translate-x-0'}"></div>
+            <button id="moon-sound-btn" onclick="toggleGameSoundBtn('moon-sound-btn')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+              ${state.soundEnabled ? '🔊' : '🔇'}
             </button>
+            <div id="moon-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-sky-500/30 text-xs font-bold text-sky-400 flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
+            </div>
           </div>
         </div>
+
+        <!-- Игровое поле Moon Jump -->
+        <div id="moon-stage-box" class="h-72 rounded-2xl border border-sky-400/45 bg-[#070B14] relative overflow-hidden shadow-[inset_0_0_35px_rgba(56,189,248,0.16)] select-none">
+          <canvas id="moon-canvas" class="w-full h-full block"></canvas>
+
+          <!-- Верхний HUD с множителем и высотой -->
+          <div class="absolute top-2.5 left-3 right-3 flex items-center justify-between pointer-events-none">
+            <div class="px-2.5 py-1 rounded-xl bg-[#0B0D12]/80 border border-sky-400/40 backdrop-blur-sm">
+              <div class="text-[9px] text-gray-400">МНОЖИТЕЛЬ</div>
+              <div id="moon-mult-label" class="text-base font-black text-sky-300">1.00×</div>
+            </div>
+            <div class="px-2.5 py-1 rounded-xl bg-[#0B0D12]/80 border border-[#283145] backdrop-blur-sm text-right">
+              <div class="text-[9px] text-gray-400">ВЫСОТА</div>
+              <div id="moon-alt-label" class="text-xs font-extrabold text-white">0 м</div>
+            </div>
+          </div>
+
+          <!-- Оверлей перед стартом / при падении -->
+          <div id="moon-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-[#070B14]/65 backdrop-blur-[2px] px-4 text-center">
+            <div class="text-3xl mb-1">🧑‍🚀</div>
+            <div id="moon-overlay-title" class="text-base font-extrabold text-white">ЛУННЫЙ ПРЫЖОК</div>
+            <div id="moon-overlay-sub" class="text-[11px] text-gray-300 mt-1 max-w-[260px]">
+              Прыгайте астронавтом по платформам вверх. Бирюзовые блоки дают супер-прыжок, оранжевые рассыпаются после касания!
+            </div>
+          </div>
+        </div>
+
+        <!-- Кнопки управления влево / вправо -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button
+            onpointerdown="moonGame.moveDir = -1"
+            onpointerup="if(moonGame.moveDir === -1) moonGame.moveDir = 0"
+            onpointerleave="if(moonGame.moveDir === -1) moonGame.moveDir = 0"
+            class="py-3 rounded-2xl bg-[#141821] border border-sky-500/35 active:bg-sky-500/20 text-white font-extrabold text-sm select-none">
+            ◀ ВЛЕВО
+          </button>
+          <button
+            onpointerdown="moonGame.moveDir = 1"
+            onpointerup="if(moonGame.moveDir === 1) moonGame.moveDir = 0"
+            onpointerleave="if(moonGame.moveDir === 1) moonGame.moveDir = 0"
+            class="py-3 rounded-2xl bg-[#141821] border border-sky-500/35 active:bg-sky-500/20 text-white font-extrabold text-sm select-none">
+            ВПРАВО ▶
+          </button>
+        </div>
+
+        <!-- Панель ставки -->
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-gray-300">СТАВКА</span>
+          <div class="flex items-center gap-1.5">
+            <button onclick="changeMoonBet(-0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">-</button>
+            <div class="px-3 py-1.5 rounded-lg bg-[#0B0D12] border border-[#262E40] text-xs font-extrabold text-white min-w-[78px] text-center flex items-center justify-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} <span id="moon-bet-display">${formatNum(state.moonBet)}</span>
+            </div>
+            <button onclick="changeMoonBet(0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">+</button>
+            <button onclick="setMoonQuickBet(2)" class="px-2.5 h-8 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">×2</button>
+          </div>
+        </div>
+
+        <button id="moon-action-btn" onclick="handleMoonAction()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition">
+          НАЧАТЬ ПРЫЖОК (${formatNum(state.moonBet)} GRAM)
+        </button>
       `;
     }
 
-    function spinMine() {
-      if (state.balance < state.mineBet) {
+    function changeMoonBet(delta) {
+      if (moonGame.status === 'playing') return;
+      state.moonBet = Math.max(0.1, +(state.moonBet + delta).toFixed(2));
+      const el = document.getElementById('moon-bet-display');
+      if (el) el.textContent = formatNum(state.moonBet);
+      updateMoonActionBtn();
+    }
+
+    function setMoonQuickBet(mult) {
+      if (moonGame.status === 'playing') return;
+      state.moonBet = Math.max(0.1, +(state.moonBet * mult).toFixed(2));
+      const el = document.getElementById('moon-bet-display');
+      if (el) el.textContent = formatNum(state.moonBet);
+      updateMoonActionBtn();
+    }
+
+    function updateMoonActionBtn() {
+      const btn = document.getElementById('moon-action-btn');
+      if (!btn) return;
+      if (moonGame.status === 'playing') {
+        const currentWin = +(moonGame.bet * moonGame.multiplier).toFixed(2);
+        btn.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-green-500 text-[#0B0D12] font-black text-sm shadow-[0_0_22px_rgba(52,211,153,0.5)] active:scale-98 transition';
+        btn.textContent = `ЗАБРАТЬ ${formatNum(currentWin)} GRAM (${moonGame.multiplier.toFixed(2)}×)`;
+      } else {
+        btn.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition';
+        btn.textContent = `НАЧАТЬ ПРЫЖОК (${formatNum(state.moonBet)} GRAM)`;
+      }
+    }
+
+    function resetMoonStage(W, H) {
+      moonGame.multiplier = 1.00;
+      moonGame.altitude = 0;
+      moonGame.particles = [];
+      moonGame.moveDir = 0;
+
+      // Генерируем стартовые блоки
+      const plats = [];
+      // Надёжная стартовая платформа прямо под ногами
+      plats.push({ x: W / 2 - 38, y: H - 28, w: 76, h: 11, type: 'normal', broken: false, vx: 0 });
+      for (let i = 1; i < 11; i++) {
+        const py = H - 28 - i * 34;
+        const r = Math.random();
+        let type = 'normal';
+        if (r > 0.82) type = 'boost';
+        else if (r > 0.66) type = 'fragile';
+        plats.push({
+          x: 16 + Math.random() * (W - 88),
+          y: py,
+          w: 62,
+          h: 11,
+          type,
+          broken: false,
+          vx: type === 'normal' && i > 4 && Math.random() > 0.65 ? (Math.random() > 0.5 ? 1.1 : -1.1) : 0
+        });
+      }
+      moonGame.platforms = plats;
+      moonGame.player = {
+        x: W / 2,
+        y: H - 46,
+        vx: 0,
+        vy: -7.6,
+        radius: 13,
+        facing: 1
+      };
+    }
+
+    function handleMoonAction() {
+      if (moonGame.status === 'playing') {
+        // Забрать выигрыш
+        const winAmount = +(moonGame.bet * moonGame.multiplier).toFixed(2);
+        state.balance = +(state.balance + winAmount).toFixed(2);
+        updateBalanceUI();
+        playGameSound('cashout');
+        moonGame.status = 'idle';
+
+        const overlay = document.getElementById('moon-overlay');
+        const title = document.getElementById('moon-overlay-title');
+        const sub = document.getElementById('moon-overlay-sub');
+        if (overlay) overlay.classList.remove('hidden');
+        if (title) title.textContent = `ВЫИГРЫШ: +${formatNum(winAmount)} GRAM!`;
+        if (sub) sub.textContent = `Вы забрали награду на высоте ${moonGame.altitude} м (${moonGame.multiplier.toFixed(2)}×)`;
+
+        showToast(`Moon Jump: +${formatNum(winAmount)} GRAM зачислено!`);
+        updateMoonActionBtn();
+        return;
+      }
+
+      if (state.balance < state.moonBet) {
         openDepositModal();
         return;
       }
-      state.balance = +(state.balance - state.mineBet).toFixed(2);
-      state.mineEmptySpins = (state.mineEmptySpins + 1) % 8;
+      state.balance = +(state.balance - state.moonBet).toFixed(2);
       updateBalanceUI();
-      showToast('Спин выполнен! Счётчик кирки: ' + state.mineEmptySpins + '/7');
-      renderScreen();
+
+      const cvs = document.getElementById('moon-canvas');
+      const dpr = window.devicePixelRatio || 1;
+      const W = cvs ? cvs.width / dpr : 360;
+      const H = cvs ? cvs.height / dpr : 288;
+
+      moonGame.bet = state.moonBet;
+      moonGame.status = 'playing';
+      resetMoonStage(W, H);
+      playGameSound('jump');
+
+      const overlay = document.getElementById('moon-overlay');
+      if (overlay) overlay.classList.add('hidden');
+      updateMoonActionBtn();
     }
 
-    function placeGenericBet(amount, gameTitle) {
-      if (state.balance < amount) {
-        openDepositModal();
-        return;
+    function initMoonEngine() {
+      stopMoonEngine();
+      const canvas = document.getElementById('moon-canvas');
+      if (!canvas) return;
+
+      moonGame.status = 'idle';
+      moonGame.stars = Array.from({ length: 42 }, () => ({
+        x: Math.random() * 400,
+        y: Math.random() * 300,
+        r: 0.7 + Math.random() * 1.4,
+        alpha: 0.3 + Math.random() * 0.65
+      }));
+
+      // Поддержка касания по половинам экрана и клавиатуры
+      canvas.onpointerdown = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const relX = e.clientX - rect.left;
+        moonGame.moveDir = relX < rect.width / 2 ? -1 : 1;
+      };
+      canvas.onpointerup = () => { moonGame.moveDir = 0; };
+
+      window._moonKeyDown = (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moonGame.moveDir = -1;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moonGame.moveDir = 1;
+      };
+      window._moonKeyUp = (e) => {
+        if (['ArrowLeft', 'a', 'A', 'ArrowRight', 'd', 'D'].includes(e.key)) moonGame.moveDir = 0;
+      };
+      window.addEventListener('keydown', window._moonKeyDown);
+      window.addEventListener('keyup', window._moonKeyUp);
+
+      let initializedSize = false;
+
+      const loop = (now) => {
+        if (state.screen !== 'game-moon') {
+          stopMoonEngine();
+          return;
+        }
+        const cvs = document.getElementById('moon-canvas');
+        if (!cvs) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const tw = Math.floor(rect.width * dpr);
+          const th = Math.floor(rect.height * dpr);
+          if (cvs.width !== tw || cvs.height !== th) {
+            cvs.width = tw;
+            cvs.height = th;
+          }
+        }
+
+        const ctx = cvs.getContext('2d');
+        const W = cvs.width / dpr;
+        const H = cvs.height / dpr;
+
+        if (!initializedSize && W > 0 && H > 0) {
+          resetMoonStage(W, H);
+          initializedSize = true;
+        }
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Космический лунный фон с Луной на заднем плане
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#050814');
+        sky.addColorStop(0.55, '#0B162C');
+        sky.addColorStop(1, '#12223E');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Звёзды
+        moonGame.stars.forEach(s => {
+          ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x % W, s.y % H, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Большая луна на фоне
+        ctx.save();
+        const moonGrad = ctx.createRadialGradient(W - 56, 54, 4, W - 56, 54, 34);
+        moonGrad.addColorStop(0, 'rgba(254, 249, 195, 0.35)');
+        moonGrad.addColorStop(0.7, 'rgba(148, 163, 184, 0.14)');
+        moonGrad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+        ctx.fillStyle = moonGrad;
+        ctx.beginPath();
+        ctx.arc(W - 56, 54, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Физика игры
+        const p = moonGame.player;
+        if (moonGame.status === 'playing') {
+          p.vx = moonGame.moveDir * 4.5;
+          if (moonGame.moveDir !== 0) p.facing = moonGame.moveDir;
+
+          p.x += p.vx;
+          if (p.x < -10) p.x = W + 10;
+          if (p.x > W + 10) p.x = -10;
+
+          p.vy += 0.25; // лунная гравитация
+          p.y += p.vy;
+
+          // Двигаем движущиеся платформы
+          moonGame.platforms.forEach(pl => {
+            if (pl.vx !== 0 && !pl.broken) {
+              pl.x += pl.vx;
+              if (pl.x <= 8 || pl.x + pl.w >= W - 8) pl.vx *= -1;
+            }
+          });
+
+          // Проверка приземления на блок при падении вниз
+          if (p.vy > 0) {
+            for (const pl of moonGame.platforms) {
+              if (pl.broken) continue;
+              const withinX = p.x + 8 >= pl.x && p.x - 8 <= pl.x + pl.w;
+              const hitTop = p.y + p.radius >= pl.y && p.y + p.radius - p.vy <= pl.y + 8;
+              if (withinX && hitTop) {
+                if (pl.type === 'fragile') {
+                  pl.broken = true;
+                  p.vy = -7.3;
+                  playGameSound('jump');
+                  spawnMoonParticles(pl.x + pl.w / 2, pl.y, '#fb923c', 12);
+                } else if (pl.type === 'boost') {
+                  p.vy = -11.4;
+                  playGameSound('coin');
+                  spawnMoonParticles(pl.x + pl.w / 2, pl.y, '#2dd4bf', 14);
+                } else {
+                  p.vy = -7.6;
+                  playGameSound('jump');
+                  spawnMoonParticles(p.x, pl.y, '#38bdf8', 7);
+                }
+                break;
+              }
+            }
+          }
+
+          // Скролл камеры вверх, когда астронавт поднимается выше середины экрана
+          const cameraLine = H * 0.43;
+          if (p.y < cameraLine) {
+            const diff = cameraLine - p.y;
+            p.y = cameraLine;
+            moonGame.altitude += Math.round(diff * 0.35);
+            moonGame.multiplier = +(1.00 + moonGame.altitude * 0.0085).toFixed(2);
+
+            moonGame.platforms.forEach(pl => {
+              pl.y += diff;
+            });
+            moonGame.stars.forEach(s => {
+              s.y = (s.y + diff * 0.25) % H;
+            });
+
+            // Удаляем ушедшие вниз блоки и добавляем новые сверху
+            moonGame.platforms = moonGame.platforms.filter(pl => pl.y < H + 20);
+            while (moonGame.platforms.length < 11) {
+              const topY = Math.min(...moonGame.platforms.map(pl => pl.y));
+              const r = Math.random();
+              let type = 'normal';
+              if (r > 0.82) type = 'boost';
+              else if (r > 0.65) type = 'fragile';
+              moonGame.platforms.push({
+                x: 14 + Math.random() * (W - 84),
+                y: topY - (30 + Math.random() * 14),
+                w: 60,
+                h: 11,
+                type,
+                broken: false,
+                vx: type === 'normal' && Math.random() > 0.6 ? (Math.random() > 0.5 ? 1.2 : -1.2) : 0
+              });
+            }
+
+            const multLabel = document.getElementById('moon-mult-label');
+            const altLabel = document.getElementById('moon-alt-label');
+            if (multLabel) multLabel.textContent = `${moonGame.multiplier.toFixed(2)}×`;
+            if (altLabel) altLabel.textContent = `${moonGame.altitude} м`;
+            updateMoonActionBtn();
+          }
+
+          // Проверка падения вниз (проигрыш)
+          if (p.y - p.radius > H + 12) {
+            moonGame.status = 'gameover';
+            playGameSound('crash');
+            const stageBox = document.getElementById('moon-stage-box');
+            if (stageBox) {
+              stageBox.classList.remove('crash-shake');
+              void stageBox.offsetWidth;
+              stageBox.classList.add('crash-shake');
+            }
+            const overlay = document.getElementById('moon-overlay');
+            const title = document.getElementById('moon-overlay-title');
+            const sub = document.getElementById('moon-overlay-sub');
+            if (overlay) overlay.classList.remove('hidden');
+            if (title) title.textContent = '💥 АСТРОНАВТ УПАЛ!';
+            if (sub) sub.textContent = `Высота: ${moonGame.altitude} м • Попробуйте забрать выигрыш раньше!`;
+            updateMoonActionBtn();
+          }
+        } else {
+          // Демо-подпрыгивание на месте в режиме ожидания
+          p.y = H - 46 - Math.abs(Math.sin(now * 0.0045)) * 26;
+        }
+
+        // Отрисовка платформ
+        moonGame.platforms.forEach(pl => {
+          if (pl.broken) return;
+          ctx.save();
+          let fill = '#38bdf8';
+          let glow = 'rgba(56, 189, 248, 0.45)';
+          if (pl.type === 'boost') {
+            fill = '#2dd4bf';
+            glow = 'rgba(45, 212, 191, 0.6)';
+          } else if (pl.type === 'fragile') {
+            fill = '#fb923c';
+            glow = 'rgba(251, 146, 60, 0.45)';
+          }
+          ctx.fillStyle = fill;
+          ctx.shadowColor = glow;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.roundRect(pl.x, pl.y, pl.w, pl.h, 5);
+          ctx.fill();
+
+          // Блик сверху блока
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.fillRect(pl.x + 4, pl.y + 1.5, pl.w - 8, 2.5);
+          ctx.restore();
+        });
+
+        // Частицы прыжков
+        for (let i = moonGame.particles.length - 1; i >= 0; i--) {
+          const pt = moonGame.particles[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.alpha -= 0.035;
+          if (pt.alpha <= 0) {
+            moonGame.particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = pt.alpha;
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Отрисовка персонажа (астронавта в скафандре с реактивным ранцем)
+        drawAstronaut(ctx, p.x, p.y, p.facing, p.vy);
+
+        ctx.restore();
+        moonGame.rafId = requestAnimationFrame(loop);
+      };
+
+      moonGame.rafId = requestAnimationFrame(loop);
+    }
+
+    function spawnMoonParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        moonGame.particles.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 4.2,
+          vy: (Math.random() - 0.8) * 3.5,
+          r: 2 + Math.random() * 2.5,
+          alpha: 1,
+          color
+        });
       }
-      state.balance = +(state.balance - amount).toFixed(2);
-      updateBalanceUI();
-      showToast(`Ставка ${formatNum(amount)} GRAM принята в игре «${gameTitle}»`);
     }
 
-    // -------------------- ДОП. ЭКРАН: БАТЛЫ КЕЙСОВ --------------------
-    function renderCaseBattles() {
+    function drawAstronaut(ctx, x, y, facing, vy) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(facing, 1);
+
+      // Огонёк реактивного ранца при подъёме вверх
+      if (vy < -1) {
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(-10, 4);
+        ctx.lineTo(-14, 15 + Math.random() * 5);
+        ctx.lineTo(-6, 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Ранец за спиной
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.roundRect(-13, -6, 6, 13, 2);
+      ctx.fill();
+
+      // Тело скафандра
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.roundRect(-8, -5, 16, 15, 5);
+      ctx.fill();
+
+      // Ножки
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-6, 9, 4, 5);
+      ctx.fillRect(2, 9, 4, 5);
+
+      // Шлем
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -11, 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Стекло визора
+      const visor = ctx.createLinearGradient(-3, -15, 7, -7);
+      visor.addColorStop(0, '#38bdf8');
+      visor.addColorStop(1, '#1d4ed8');
+      ctx.fillStyle = visor;
+      ctx.beginPath();
+      ctx.roundRect(-2, -15, 10, 7, 3);
+      ctx.fill();
+
+      // Блик на визоре
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.fillRect(0, -14, 4, 2);
+
+      ctx.restore();
+    }
+
+    function stopMoonEngine() {
+      if (moonGame.rafId) {
+        cancelAnimationFrame(moonGame.rafId);
+        moonGame.rafId = null;
+      }
+      if (window._moonKeyDown) {
+        window.removeEventListener('keydown', window._moonKeyDown);
+        window._moonKeyDown = null;
+      }
+      if (window._moonKeyUp) {
+        window.removeEventListener('keyup', window._moonKeyUp);
+        window._moonKeyUp = null;
+      }
+    }
+
+    // =========================================================================
+    // ==== ИГРА 3: АЭРОДРОМ (КРЕЙСЕР, ПОЛЁТ САМОЛЁТА И МОНЕТЫ 0.5, 1, 5, 10) ====
+    // =========================================================================
+    const aeroGame = {
+      status: 'deck', // 'deck' | 'taking_off' | 'flying' | 'crashed'
+      bet: 0.50,
+      collectedCoins: 0,
+      plane: { x: 66, y: 175, targetY: 110, angle: 0 },
+      deckX: 0,
+      coins: [],
+      hazards: [],
+      particles: [],
+      clouds: [],
+      waveOffset: 0,
+      spawnTimer: 0,
+      rafId: null
+    };
+
+    function renderGameAerodrome() {
       return `
         <div class="flex items-center justify-between">
-          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
-          <div class="text-sm font-extrabold text-white">Батлы кейсов</div>
-          <span class="w-8"></span>
+          <div class="text-[10px] font-bold tracking-widest text-amber-300 uppercase">АЭРОДРОМ • АВИАНОСЕЦ</div>
+          <span class="text-[10px] text-emerald-400 font-bold">● Монеты 0.5 • 1 • 5 • 10</span>
         </div>
 
-        <button onclick="placeGenericBet(0.2, 'Батл кейсов')" class="w-full py-3 rounded-2xl bg-purple-500/20 border border-purple-400 text-purple-200 text-xs font-extrabold">
-          + Создать батл кейсов
-        </button>
-
-        <div class="space-y-2">
-          ${[1, 2].map(b => `
-            <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 space-y-2.5">
-              <div class="flex items-center justify-between text-xs">
-                <span class="font-bold text-white">Батл #${b} • 2 раунда</span>
-                <span class="text-sky-400 font-extrabold flex items-center gap-1">${gemIcon('w-3.5 h-3.5')} 4,00</span>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <div class="h-14 rounded-xl wire-box cyan-border flex items-center justify-center text-[10px] font-bold text-sky-300">[ ИГРОК 1 ]</div>
-                <div class="h-14 rounded-xl wire-box gold-border flex items-center justify-center text-[10px] font-bold text-amber-300">[ ОЖИДАНИЕ ]</div>
-              </div>
-              <button onclick="placeGenericBet(0.2, 'Вход в батл')" class="w-full py-2 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold">
-                Присоединиться
-              </button>
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white active:scale-95">&lt;</button>
+            <span class="text-lg font-extrabold text-white">АЭРОДРОМ</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="aero-sound-btn" onclick="toggleGameSoundBtn('aero-sound-btn')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+              ${state.soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <div id="aero-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-sky-500/30 text-xs font-bold text-sky-400 flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
             </div>
-          `).join('')}
+          </div>
         </div>
+
+        <!-- Игровой экран: Морской крейсер-авианосец и полёт самолёта -->
+        <div id="aero-stage-box" class="h-60 rounded-2xl border border-amber-400/45 bg-[#091826] relative overflow-hidden shadow-[inset_0_0_35px_rgba(245,158,11,0.14)] select-none">
+          <canvas id="aero-canvas" class="w-full h-full block"></canvas>
+
+          <!-- Плашка собранного улова -->
+          <div class="absolute top-2.5 left-3 right-3 flex items-center justify-between pointer-events-none">
+            <div class="px-2.5 py-1 rounded-xl bg-[#0B0D12]/80 border border-amber-400/40 backdrop-blur-sm">
+              <div class="text-[9px] text-gray-400">СОБРАНО В ПОЛЁТЕ</div>
+              <div id="aero-collected-label" class="text-sm font-black text-amber-300">+0,00 GRAM</div>
+            </div>
+            <div class="px-2.5 py-1 rounded-xl bg-[#0B0D12]/80 border border-[#283145] backdrop-blur-sm text-right">
+              <div class="text-[9px] text-gray-400">НОМИНАЛЫ</div>
+              <div class="text-[10px] font-extrabold text-sky-300">0.5 • 1 • 5 • 10</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Управление высотой самолёта во время полёта -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="adjustAeroAltitude(-32)" class="py-2.5 rounded-2xl bg-[#141821] border border-sky-500/35 active:bg-sky-500/20 text-white font-extrabold text-xs">
+            ▲ НАБРАТЬ ВЫСОТУ
+          </button>
+          <button onclick="adjustAeroAltitude(32)" class="py-2.5 rounded-2xl bg-[#141821] border border-sky-500/35 active:bg-sky-500/20 text-white font-extrabold text-xs">
+            ▼ СНИЗИТЬСЯ
+          </button>
+        </div>
+
+        <!-- Панель ставки -->
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-gray-300">СТАВКА</span>
+          <div class="flex items-center gap-1.5">
+            <button onclick="changeAeroBet(-0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">-</button>
+            <div class="px-3 py-1.5 rounded-lg bg-[#0B0D12] border border-[#262E40] text-xs font-extrabold text-white min-w-[78px] text-center flex items-center justify-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} <span id="aero-bet-display">${formatNum(state.aeroBet)}</span>
+            </div>
+            <button onclick="changeAeroBet(0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">+</button>
+            <button onclick="setAeroQuickBet(2)" class="px-2.5 h-8 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">×2</button>
+          </div>
+        </div>
+
+        <button id="aero-action-btn" onclick="handleAeroAction()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition">
+          ВЗЛЁТ С КРЕЙСЕРА (${formatNum(state.aeroBet)} GRAM)
+        </button>
       `;
+    }
+
+    function changeAeroBet(delta) {
+      if (aeroGame.status === 'flying' || aeroGame.status === 'taking_off') return;
+      state.aeroBet = Math.max(0.1, +(state.aeroBet + delta).toFixed(2));
+      const el = document.getElementById('aero-bet-display');
+      if (el) el.textContent = formatNum(state.aeroBet);
+      updateAeroActionBtn();
+    }
+
+    function setAeroQuickBet(mult) {
+      if (aeroGame.status === 'flying' || aeroGame.status === 'taking_off') return;
+      state.aeroBet = Math.max(0.1, +(state.aeroBet * mult).toFixed(2));
+      const el = document.getElementById('aero-bet-display');
+      if (el) el.textContent = formatNum(state.aeroBet);
+      updateAeroActionBtn();
+    }
+
+    function adjustAeroAltitude(deltaY) {
+      if (aeroGame.status !== 'flying' && aeroGame.status !== 'taking_off') return;
+      aeroGame.plane.targetY = Math.max(38, Math.min(182, aeroGame.plane.targetY + deltaY));
+    }
+
+    function updateAeroActionBtn() {
+      const btn = document.getElementById('aero-action-btn');
+      if (!btn) return;
+      if (aeroGame.status === 'flying' || aeroGame.status === 'taking_off') {
+        const totalOut = +(aeroGame.bet + aeroGame.collectedCoins).toFixed(2);
+        btn.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-green-500 text-[#0B0D12] font-black text-sm shadow-[0_0_22px_rgba(52,211,153,0.5)] active:scale-98 transition';
+        btn.textContent = `ПОСАДКА • ЗАБРАТЬ ${formatNum(totalOut)} GRAM`;
+      } else {
+        btn.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition';
+        btn.textContent = `ВЗЛЁТ С КРЕЙСЕРА (${formatNum(state.aeroBet)} GRAM)`;
+      }
+    }
+
+    function handleAeroAction() {
+      if (aeroGame.status === 'flying' || aeroGame.status === 'taking_off') {
+        // Успешный возврат / забор ставки + собранных монет
+        const totalOut = +(aeroGame.bet + aeroGame.collectedCoins).toFixed(2);
+        state.balance = +(state.balance + totalOut).toFixed(2);
+        updateBalanceUI();
+        playGameSound('cashout');
+        showToast(`Успешный вылет! Зачислено +${formatNum(totalOut)} GRAM`);
+
+        aeroGame.status = 'deck';
+        aeroGame.deckX = 0;
+        aeroGame.plane = { x: 78, y: 162, targetY: 162, angle: 0 };
+        aeroGame.coins = [];
+        aeroGame.hazards = [];
+        updateAeroActionBtn();
+        return;
+      }
+
+      if (state.balance < state.aeroBet) {
+        openDepositModal();
+        return;
+      }
+
+      state.balance = +(state.balance - state.aeroBet).toFixed(2);
+      updateBalanceUI();
+
+      aeroGame.bet = state.aeroBet;
+      aeroGame.collectedCoins = 0;
+      aeroGame.status = 'taking_off';
+      aeroGame.deckX = 0;
+      aeroGame.plane = { x: 78, y: 162, targetY: 102, angle: 0 };
+      aeroGame.coins = [];
+      aeroGame.hazards = [];
+      aeroGame.particles = [];
+      aeroGame.spawnTimer = 0;
+
+      playGameSound('launch');
+      const colLabel = document.getElementById('aero-collected-label');
+      if (colLabel) colLabel.textContent = '+0,00 GRAM';
+      updateAeroActionBtn();
+    }
+
+    function spawnAeroCoin(W) {
+      // Номиналы монет: 0.5, 1, 5, 10
+      const roll = Math.random();
+      let val = 0.5;
+      let color = '#38bdf8';
+      let ring = '#bae6fd';
+      if (roll > 0.92) {
+        val = 10;
+        color = '#f43f5e';
+        ring = '#fecdd3';
+      } else if (roll > 0.78) {
+        val = 5;
+        color = '#c084fc';
+        ring = '#e9d5ff';
+      } else if (roll > 0.48) {
+        val = 1;
+        color = '#fbbf24';
+        ring = '#fef08a';
+      }
+      aeroGame.coins.push({
+        x: W + 24,
+        y: 44 + Math.random() * 135,
+        r: val >= 5 ? 16 : 14,
+        val,
+        color,
+        ring,
+        bob: Math.random() * Math.PI * 2
+      });
+    }
+
+    function spawnAeroHazard(W) {
+      aeroGame.hazards.push({
+        x: W + 28,
+        y: 44 + Math.random() * 135,
+        r: 15,
+        speed: 3.4 + Math.random() * 1.4
+      });
+    }
+
+    function initAeroEngine() {
+      stopAeroEngine();
+      const canvas = document.getElementById('aero-canvas');
+      if (!canvas) return;
+
+      aeroGame.status = 'deck';
+      aeroGame.deckX = 0;
+      aeroGame.plane = { x: 78, y: 162, targetY: 162, angle: 0 };
+      aeroGame.coins = [];
+      aeroGame.hazards = [];
+      aeroGame.clouds = Array.from({ length: 6 }, (_, i) => ({
+        x: i * 85,
+        y: 32 + (i % 3) * 35,
+        w: 48 + (i % 2) * 24,
+        speed: 0.4 + (i % 3) * 0.25
+      }));
+
+      canvas.onpointerdown = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clickY = e.clientY - rect.top;
+        if (aeroGame.status === 'flying' || aeroGame.status === 'taking_off') {
+          aeroGame.plane.targetY = Math.max(38, Math.min(182, clickY));
+        }
+      };
+
+      const loop = (now) => {
+        if (state.screen !== 'game-aerodrome') {
+          stopAeroEngine();
+          return;
+        }
+        const cvs = document.getElementById('aero-canvas');
+        if (!cvs) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const tw = Math.floor(rect.width * dpr);
+          const th = Math.floor(rect.height * dpr);
+          if (cvs.width !== tw || cvs.height !== th) {
+            cvs.width = tw;
+            cvs.height = th;
+          }
+        }
+
+        const ctx = cvs.getContext('2d');
+        const W = cvs.width / dpr;
+        const H = cvs.height / dpr;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Закатное морское небо над аэродромом
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#09192F');
+        sky.addColorStop(0.55, '#133152');
+        sky.addColorStop(0.82, '#1E4A6E');
+        sky.addColorStop(1, '#0A2538');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Солнце на горизонте
+        const sun = ctx.createRadialGradient(W - 70, H - 52, 4, W - 70, H - 52, 52);
+        sun.addColorStop(0, 'rgba(253, 224, 71, 0.55)');
+        sun.addColorStop(0.6, 'rgba(245, 158, 11, 0.16)');
+        sun.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = sun;
+        ctx.beginPath();
+        ctx.arc(W - 70, H - 52, 52, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Облака
+        const cloudMult = (aeroGame.status === 'flying' || aeroGame.status === 'taking_off') ? 2.4 : 0.6;
+        aeroGame.clouds.forEach(cl => {
+          cl.x -= cl.speed * cloudMult;
+          if (cl.x + cl.w < 0) cl.x = W + 20;
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.08)';
+          ctx.beginPath();
+          ctx.roundRect(cl.x, cl.y, cl.w, 14, 7);
+          ctx.fill();
+        });
+
+        // Океанские волны внизу
+        aeroGame.waveOffset += 0.05;
+        ctx.fillStyle = '#082032';
+        ctx.fillRect(0, H - 36, W, 36);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let wx = 0; wx <= W; wx += 14) {
+          const wy = H - 35 + Math.sin(wx * 0.05 + aeroGame.waveOffset) * 2.5;
+          if (wx === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+
+        // Логика взлёта с крейсера и полёта
+        const pl = aeroGame.plane;
+        if (aeroGame.status === 'taking_off') {
+          aeroGame.deckX -= 2.8;
+          pl.x += 1.2;
+          pl.y += (pl.targetY - pl.y) * 0.06;
+          pl.angle = -0.24;
+
+          if (pl.x >= 115 && Math.abs(pl.y - pl.targetY) < 12) {
+            aeroGame.status = 'flying';
+          }
+        } else if (aeroGame.status === 'flying') {
+          aeroGame.deckX -= 3.5;
+          const dy = pl.targetY - pl.y;
+          pl.y += dy * 0.1;
+          pl.angle = Math.max(-0.32, Math.min(0.28, dy * 0.012));
+
+          aeroGame.spawnTimer++;
+          if (aeroGame.spawnTimer % 36 === 0) {
+            spawnAeroCoin(W);
+          }
+          if (aeroGame.spawnTimer % 78 === 0) {
+            spawnAeroHazard(W);
+          }
+        } else if (aeroGame.status === 'deck') {
+          // Стоянка на палубе крейсера с лёгким покачиванием на волнах
+          pl.y = H - 56 + Math.sin(aeroGame.waveOffset) * 1.5;
+          pl.angle = 0;
+        }
+
+        // Отрисовка морского крейсера-авианосца, пока он в кадре
+        if (aeroGame.deckX > -260) {
+          drawAircraftCarrier(ctx, 14 + aeroGame.deckX, H - 48 + Math.sin(aeroGame.waveOffset) * 1.5);
+        }
+
+        // Монетки номиналом 0.5, 1, 5, 10
+        for (let i = aeroGame.coins.length - 1; i >= 0; i--) {
+          const c = aeroGame.coins[i];
+          c.x -= 3.1;
+          c.bob += 0.08;
+          const cy = c.y + Math.sin(c.bob) * 3.5;
+
+          // Проверка сбора монеты самолётом
+          const dist = Math.hypot(pl.x - c.x, pl.y - cy);
+          if (aeroGame.status === 'flying' && dist < c.r + 18) {
+            aeroGame.collectedCoins = +(aeroGame.collectedCoins + c.val).toFixed(2);
+            playGameSound('coin');
+            const colLabel = document.getElementById('aero-collected-label');
+            if (colLabel) colLabel.textContent = `+${formatNum(aeroGame.collectedCoins)} GRAM`;
+            updateAeroActionBtn();
+
+            for (let k = 0; k < 10; k++) {
+              aeroGame.particles.push({
+                x: c.x,
+                y: cy,
+                vx: (Math.random() - 0.5) * 4,
+                vy: (Math.random() - 0.5) * 4,
+                r: 2.5,
+                alpha: 1,
+                color: c.ring
+              });
+            }
+            aeroGame.coins.splice(i, 1);
+            continue;
+          }
+
+          if (c.x < -30) {
+            aeroGame.coins.splice(i, 1);
+            continue;
+          }
+
+          drawAeroCoin(ctx, c.x, cy, c.r, c.val, c.color, c.ring);
+        }
+
+        // Опасные грозовые снаряды/мины в небе
+        for (let i = aeroGame.hazards.length - 1; i >= 0; i--) {
+          const hz = aeroGame.hazards[i];
+          hz.x -= hz.speed;
+
+          const dist = Math.hypot(pl.x - hz.x, pl.y - hz.y);
+          if (aeroGame.status === 'flying' && dist < hz.r + 14) {
+            aeroGame.status = 'crashed';
+            playGameSound('crash');
+            const stageBox = document.getElementById('aero-stage-box');
+            if (stageBox) {
+              stageBox.classList.remove('crash-shake');
+              void stageBox.offsetWidth;
+              stageBox.classList.add('crash-shake');
+            }
+            for (let k = 0; k < 32; k++) {
+              aeroGame.particles.push({
+                x: pl.x,
+                y: pl.y,
+                vx: (Math.random() - 0.5) * 7,
+                vy: (Math.random() - 0.5) * 7,
+                r: 3 + Math.random() * 3,
+                alpha: 1,
+                color: k % 2 === 0 ? '#f43f5e' : '#fde047'
+              });
+            }
+            showToast('💥 Самолёт сбит! Успейте нажать «Посадка» вовремя!');
+            setTimeout(() => {
+              if (state.screen === 'game-aerodrome' && aeroGame.status === 'crashed') {
+                aeroGame.status = 'deck';
+                aeroGame.deckX = 0;
+                aeroGame.plane = { x: 78, y: 162, targetY: 162, angle: 0 };
+                aeroGame.coins = [];
+                aeroGame.hazards = [];
+                updateAeroActionBtn();
+              }
+            }, 1500);
+          }
+
+          if (hz.x < -30) {
+            aeroGame.hazards.splice(i, 1);
+            continue;
+          }
+
+          // Отрисовка грозовой мины
+          ctx.save();
+          ctx.translate(hz.x, hz.y);
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, hz.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#fb7185';
+          ctx.font = 'bold 12px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('⚡', 0, 1);
+          ctx.restore();
+        }
+
+        // Частицы
+        for (let i = aeroGame.particles.length - 1; i >= 0; i--) {
+          const pt = aeroGame.particles[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.alpha -= 0.03;
+          if (pt.alpha <= 0) {
+            aeroGame.particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = pt.alpha;
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Отрисовка самолёта, если не взорвался
+        if (aeroGame.status !== 'crashed') {
+          drawFighterPlane(ctx, pl.x, pl.y, pl.angle, aeroGame.status === 'flying' || aeroGame.status === 'taking_off', now);
+        }
+
+        ctx.restore();
+        aeroGame.rafId = requestAnimationFrame(loop);
+      };
+
+      aeroGame.rafId = requestAnimationFrame(loop);
+    }
+
+    function drawAircraftCarrier(ctx, x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Надстройка-рубка крейсера с радаром
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(22, -24, 34, 24, 3);
+      ctx.fill();
+
+      // Мачта локатора
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(38, -24);
+      ctx.lineTo(38, -36);
+      ctx.moveTo(31, -33);
+      ctx.lineTo(45, -33);
+      ctx.stroke();
+
+      // Красный маячок на рубке
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(38, -37, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Взлётная палуба крейсера
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(215, 0);
+      ctx.lineTo(195, 18);
+      ctx.lineTo(14, 18);
+      ctx.closePath();
+      ctx.fill();
+
+      // Пунктирная разметка взлётной полосы
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(14, 4);
+      ctx.lineTo(202, 4);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.restore();
+    }
+
+    function drawFighterPlane(ctx, x, y, angle, thrusting, now) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+
+      // Реактивная струя двигателя при полёте
+      if (thrusting) {
+        const flameLen = 18 + Math.sin(now * 0.06) * 6;
+        const fGrad = ctx.createLinearGradient(-22 - flameLen, 0, -18, 0);
+        fGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        fGrad.addColorStop(0.5, '#38bdf8');
+        fGrad.addColorStop(1, '#fef08a');
+        ctx.fillStyle = fGrad;
+        ctx.beginPath();
+        ctx.moveTo(-18, -3.5);
+        ctx.lineTo(-22 - flameLen, 0);
+        ctx.lineTo(-18, 3.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Хвостовой киль
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.moveTo(-16, -2);
+      ctx.lineTo(-22, -12);
+      ctx.lineTo(-10, -2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Фюзеляж самолёта
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(24, 2);
+      ctx.lineTo(6, -5);
+      ctx.lineTo(-18, -3);
+      ctx.lineTo(-18, 5);
+      ctx.lineTo(14, 5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Кабина пилота
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.ellipse(5, -4, 7, 3, -0.1, Math.PI, 0);
+      ctx.fill();
+
+      // Крыло
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.moveTo(4, 2);
+      ctx.lineTo(-8, 10);
+      ctx.lineTo(-12, 2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawAeroCoin(ctx, x, y, r, val, color, ring) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = ring;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0B0D12';
+      ctx.font = '800 10px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(val), 0, 0.5);
+
+      ctx.restore();
+    }
+
+    function stopAeroEngine() {
+      if (aeroGame.rafId) {
+        cancelAnimationFrame(aeroGame.rafId);
+        aeroGame.rafId = null;
+      }
     }
 
     // -------------------- НИЖНЯЯ ВКЛАДКА 1: ИНВЕНТАРЬ --------------------
@@ -2641,17 +3333,13 @@
             <div class="space-y-1.5">
               <div class="text-base font-extrabold text-white">Ваш инвентарь пуст</div>
               <p class="text-xs text-gray-400 leading-relaxed">
-                Пополните баланс или пришлите свой подарок из Telegram — и играйте. Выигранные подарки появятся здесь.
+                Пополните баланс или откройте кейсы — выигранные NFT появятся здесь.
               </p>
             </div>
             <div class="space-y-2.5 pt-1">
               <button onclick="openDepositModal()" class="w-full py-3.5 rounded-2xl bg-sky-100 text-[#0B0D12] font-extrabold text-xs">
                 Пополнить баланс
               </button>
-              <button onclick="showToast('Отправьте подарок боту в Telegram')" class="w-full py-3.5 rounded-2xl bg-[#0B0D12] border border-amber-500/30 text-white font-bold text-xs">
-                Отправить подарок
-              </button>
-              <div class="text-[11px] text-gray-500">——— или ———</div>
               <button onclick="navigateTo('home')" class="w-full py-3.5 rounded-2xl bg-[#0B0D12] border border-amber-500/30 text-white font-bold text-xs">
                 Открыть кейсы
               </button>
@@ -2765,7 +3453,7 @@
             <span class="px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 text-[10px] font-bold">Пятница, 19:00</span>
           </div>
           <p class="text-xs text-gray-400 leading-relaxed">
-            Кешбэк считается раз в неделю от чистого проигрыша за неделю (PvP, Coinflip, покер и батлы не считаются), забрать его можно в течение 7 дней.
+            Кешбэк считается раз в неделю от чистого проигрыша за неделю, забрать его можно в течение 7 дней.
           </p>
           <button onclick="showToast('Ближайший подсчёт кешбэка в пятницу в 19:00')" class="w-full py-2.5 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold">
             Проверить доступный кешбэк
@@ -2777,7 +3465,7 @@
           ${[
             { title: 'Подписаться на канал CASESOK', reward: '+0,10 GRAMM' },
             { title: 'Открыть первый кейс', reward: '+0,05 GRAMM' },
-            { title: 'Сделать 5 ставок в Комете', reward: '+0,15 GRAMM' }
+            { title: 'Сыграть в Комету, Moon Jump и Аэродром', reward: '+0,15 GRAMM' }
           ].map(t => `
             <div class="flex items-center justify-between bg-[#141821] border border-[#22293A] rounded-2xl p-3">
               <div>
@@ -2884,7 +3572,7 @@
                 </button>
               </div>
               <p class="text-[11px] text-gray-400 leading-relaxed">
-                Рейкбек — часть каждой вашей ставки, которую игра возвращает вам: от 0,15% до 0,9% по уровню, но не больше половины комиссии игры.
+                Рейкбек — часть каждой вашей ставки, которую игра возвращает вам: от 0,15% до 0,9% по уровню.
               </p>
             </div>
           </div>
@@ -2909,49 +3597,6 @@
               </button>
             `).join('')}
           </div>
-        </div>
-
-        <div class="space-y-3 pt-2">
-          <div class="space-y-1.5">
-            <div class="text-xs font-bold text-amber-200">Язык</div>
-            <div class="grid grid-cols-2 gap-1 bg-[#141821] border border-[#262E40] rounded-xl p-1">
-              ${['Русский', 'English'].map(l => `
-                <button onclick="state.lang='${l}'; renderScreen()" class="py-2 rounded-lg text-xs font-bold ${
-                  state.lang === l ? 'border border-amber-400 text-amber-300 bg-amber-400/10' : 'text-gray-400'
-                }">${l}</button>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <div class="text-xs font-bold text-amber-200">Валюта</div>
-            <div class="grid grid-cols-2 gap-1 bg-[#141821] border border-[#262E40] rounded-xl p-1">
-              ${['GRAM', 'Stars'].map(c => `
-                <button onclick="state.currency='${c}'; renderScreen()" class="py-2 rounded-lg text-xs font-bold ${
-                  state.currency === c ? 'border border-amber-400 text-amber-300 bg-amber-400/10' : 'text-gray-400'
-                }">${c}</button>
-              `).join('')}
-            </div>
-            <div class="bg-[#0B0D12] border border-sky-500/25 rounded-xl p-2.5 text-[10px] text-gray-400">
-              Stars — только показ: 69 Stars за 1 GRAM, с округлением вниз. Счёт, пополнение и вывод — в GRAM.
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <div class="text-xs font-bold text-amber-200">Качество</div>
-            <div class="grid grid-cols-2 gap-1 bg-[#141821] border border-[#262E40] rounded-xl p-1">
-              ${['SD', 'HD'].map(q => `
-                <button onclick="state.quality='${q}'; renderScreen()" class="py-2 rounded-lg text-xs font-bold ${
-                  state.quality === q ? 'border border-amber-400 text-amber-300 bg-amber-400/10' : 'text-gray-400'
-                }">${q}</button>
-              `).join('')}
-            </div>
-          </div>
-
-          <button onclick="showToast('Открыты Правила и условия')" class="w-full flex items-center justify-between px-4 py-3.5 rounded-2xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">
-            <span>Правила и условия</span>
-            <span class="text-gray-400">&gt;</span>
-          </button>
         </div>
       `;
     }

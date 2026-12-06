@@ -316,6 +316,13 @@
       }
     }
 
+    function toggleGameSoundBtn(btnId) {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById(btnId);
+      if (btn) btn.textContent = state.soundEnabled ? '🔊' : '🔇';
+      showToast('Звук: ' + (state.soundEnabled ? 'ВКЛ' : 'ВЫКЛ'));
+    }
+
     // ==================== ЗВУКОВЫЕ ЭФФЕКТЫ (WEB AUDIO API) ====================
     function playGameSound(type) {
       if (!state.soundEnabled) return;
@@ -888,7 +895,6 @@
     // -------------------- ЭКРАН 1: ГЛАВНАЯ --------------------
     function renderHome() {
       return `
-        <!-- Live-лента выпадений и онлайн -->
         <section class="bg-[#141821] border border-[#283145] rounded-2xl p-3 space-y-2.5">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2.5">
@@ -926,7 +932,6 @@
           </div>
         </section>
 
-        <!-- Блок мини-игр (Шахта, Комета, Moon Jump, Аэродром) -->
         <section class="space-y-2.5">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-extrabold text-white">Мини-игры</h2>
@@ -990,7 +995,6 @@
           </div>
         </section>
 
-        <!-- Раздел Кейсы -->
         <section class="space-y-2.5 pt-1">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-extrabold text-white">Кейсы</h2>
@@ -1261,7 +1265,7 @@
     // ======== ИГРА 0: ШАХТА (БАРАБАН С КИРКОЙ, СПУСК И ДОБЫЧА В ШАХТЕ) ========
     // =========================================================================
     const mineGame = {
-      mode: 'drum', // 'drum' | 'digging' | 'finished'
+      mode: 'drum',
       emptyStreak: 0,
       maxEmptyStreak: 7,
       drumSpinning: false,
@@ -1449,7 +1453,7 @@
       mineGame.drumWonPickaxe = winPick;
 
       const baseTurns = state.mineTurbo ? 2 : 4;
-      const targetSector = winPick ? 0 : 1; // 0 = кирка сверху, 1 = пусто
+      const targetSector = winPick ? 0 : 1;
       const currentMod = ((mineGame.drumAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       const desiredMod = targetSector === 0 ? 0 : Math.PI;
       let delta = desiredMod - currentMod;
@@ -1577,7 +1581,6 @@
 
         const horizonY = H * 0.56;
 
-        // Верхняя часть: ночной пейзаж с луной, хижиной, барабаном и дробилкой
         const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
         sky.addColorStop(0, '#1C2433');
         sky.addColorStop(0.65, '#2A3548');
@@ -1585,13 +1588,11 @@
         ctx.fillStyle = sky;
         ctx.fillRect(0, 0, W, horizonY);
 
-        // Луна
         ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
         ctx.beginPath();
         ctx.arc(46, 30, 11, 0, Math.PI * 2);
         ctx.fill();
 
-        // Дальние горы
         ctx.fillStyle = '#18202E';
         ctx.beginPath();
         ctx.moveTo(0, horizonY);
@@ -1605,19 +1606,14 @@
         ctx.closePath();
         ctx.fill();
 
-        // Левая хижина шахты
         drawMineCabin(ctx, 8, horizonY - 58);
-
-        // Правый бункер / механизм
         drawMineHopper(ctx, W - 78, horizonY - 46);
 
-        // Центральный большой деревянный барабан
         const wheelCx = W * 0.5;
         const wheelCy = horizonY - 76;
         const wheelR = 54;
         drawMineDrum(ctx, wheelCx, wheelCy, wheelR, now);
 
-        // Нижняя часть: шахта с блоками
         ctx.fillStyle = '#14171F';
         ctx.fillRect(0, horizonY, W, H - horizonY);
 
@@ -1635,7 +1631,6 @@
               ctx.fillStyle = isDark ? '#3A2E27' : '#322B29';
               ctx.fillRect(bx, by, cellW - 1, cellH - 1);
 
-              // Текстура породы (единый стиль без разделения на типы)
               ctx.fillStyle = 'rgba(255,255,255,0.04)';
               ctx.fillRect(bx + 4, by + 4, 6, 4);
               ctx.fillRect(bx + cellW - 12, by + cellH - 9, 5, 3);
@@ -1663,7 +1658,6 @@
             }
           }
 
-          // Обновление и отрисовка опускающейся кирки
           mineGame.digTimer++;
           const stepInterval = state.mineTurbo ? 5 : 10;
           if (mineGame.digTimer % stepInterval === 0 && mineGame.durability > 0) {
@@ -1726,7 +1720,6 @@
 
           drawFallingPickaxe(ctx, mx, my, m.swing, mineGame.durability);
 
-          // Всплывающие +0,01
           for (let i = mineGame.popups.length - 1; i >= 0; i--) {
             const pop = mineGame.popups[i];
             pop.y -= 1.1;
@@ -1747,7 +1740,6 @@
             ctx.restore();
           }
 
-          // Частицы блоков
           for (let i = mineGame.particles.length - 1; i >= 0; i--) {
             const pt = mineGame.particles[i];
             pt.x += pt.vx;
@@ -1784,7 +1776,6 @@
       ctx.lineTo(60, 16);
       ctx.closePath();
       ctx.fill();
-      // Тёплое свечение окна
       ctx.fillStyle = '#F59E0B';
       ctx.fillRect(14, 24, 12, 10);
       ctx.fillStyle = '#1C1917';
@@ -1834,7 +1825,6 @@
       ctx.save();
       ctx.translate(cx, cy);
 
-      // Внешний деревянный каркас колеса
       ctx.strokeStyle = '#855836';
       ctx.lineWidth = 6;
       ctx.beginPath();
@@ -1847,7 +1837,6 @@
       ctx.arc(0, 0, r - 8, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Спицы барабана
       for (let i = 0; i < 8; i++) {
         const a = mineGame.drumAngle + (i * Math.PI) / 4;
         ctx.strokeStyle = '#6E492D';
@@ -1858,7 +1847,6 @@
         ctx.stroke();
       }
 
-      // Центральная табличка барабана
       const showPickInCenter =
         mineGame.mode === 'digging' ||
         (mineGame.drumSpinning && Math.floor(now / 120) % 2 === 0) ||
@@ -1885,7 +1873,6 @@
       ctx.save();
       ctx.translate(x, y);
 
-      // Значение прочности над киркой
       ctx.font = '800 11px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#F8FAFC';
@@ -1893,7 +1880,6 @@
 
       ctx.rotate(-0.55 + swing * 0.9);
 
-      // Рукоять
       ctx.strokeStyle = '#B47B44';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -1901,7 +1887,6 @@
       ctx.lineTo(8, -7);
       ctx.stroke();
 
-      // Головка кирки
       ctx.strokeStyle = '#CBD5E1';
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -3197,17 +3182,18 @@
     }
 
     // =========================================================================
-    // ==== ИГРА 3: АЭРОДРОМ (КРЕЙСЕР, ПОЛЁТ САМОЛЁТА И МОНЕТЫ 0.5, 1, 5, 10) ====
+    // ==== ИГРА 3: АЭРОДРОМ (АВТОПОЛЁТ + ПРЫЖОК ВВЕРХ НА МНОЖИТЕЛЯХ) ========
     // =========================================================================
     const aeroGame = {
       status: 'deck',
       bet: 0.50,
       collectedCoins: 0,
-      plane: { x: 66, y: 175, targetY: 110, angle: 0 },
+      plane: { x: 78, y: 162, targetY: 110, vy: 0, angle: 0, hopTimer: 0 },
       deckX: 0,
       coins: [],
       hazards: [],
       particles: [],
+      popups: [],
       clouds: [],
       waveOffset: 0,
       spawnTimer: 0,
@@ -3218,7 +3204,7 @@
       return `
         <div class="flex items-center justify-between">
           <div class="text-[10px] font-bold tracking-widest text-gray-400 uppercase">АЭРОДРОМ</div>
-          <span class="text-[10px] text-gray-400 font-semibold">0.5 • 1 • 5 • 10</span>
+          <span class="text-[10px] text-gray-400 font-semibold">Автополёт • 0.5 • 1 • 5 • 10</span>
         </div>
 
         <div class="flex items-center justify-between gap-2">
@@ -3252,11 +3238,11 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
-          <button onclick="adjustAeroAltitude(-32)" class="py-2.5 rounded-2xl bg-[#141821] border border-[#262E40] active:bg-[#1E2433] text-white font-extrabold text-xs">
-            ▲ ВВЕРХ
+          <button onclick="adjustAeroAltitude(-28)" class="py-2.5 rounded-2xl bg-[#141821] border border-[#262E40] active:bg-[#1E2433] text-white font-extrabold text-xs">
+            ▲ ПОДКРУТИТЬ ВВЕРХ
           </button>
-          <button onclick="adjustAeroAltitude(32)" class="py-2.5 rounded-2xl bg-[#141821] border border-[#262E40] active:bg-[#1E2433] text-white font-extrabold text-xs">
-            ▼ ВНИЗ
+          <button onclick="adjustAeroAltitude(28)" class="py-2.5 rounded-2xl bg-[#141821] border border-[#262E40] active:bg-[#1E2433] text-white font-extrabold text-xs">
+            ▼ ПОДКРУТИТЬ ВНИЗ
           </button>
         </div>
 
@@ -3296,7 +3282,36 @@
 
     function adjustAeroAltitude(deltaY) {
       if (aeroGame.status !== 'flying' && aeroGame.status !== 'taking_off') return;
-      aeroGame.plane.targetY = Math.max(38, Math.min(182, aeroGame.plane.targetY + deltaY));
+      aeroGame.plane.targetY = Math.max(44, Math.min(176, aeroGame.plane.targetY + deltaY));
+      if (deltaY < 0) {
+        aeroGame.plane.vy = -3.4;
+      }
+    }
+
+    function triggerAeroMultiplierHop(x, y, val) {
+      const pl = aeroGame.plane;
+      pl.vy = -4.3;
+      pl.hopTimer = 14;
+      pl.targetY = Math.max(44, Math.min(176, y - 10));
+
+      aeroGame.popups.push({
+        x,
+        y: y - 14,
+        text: `+${formatNum(val)}`,
+        alpha: 1
+      });
+
+      for (let k = 0; k < 12; k++) {
+        aeroGame.particles.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 4.6,
+          vy: -1.2 - Math.random() * 3.5,
+          r: 2.5 + Math.random() * 2,
+          alpha: 1,
+          color: '#38bdf8'
+        });
+      }
     }
 
     function updateAeroActionBtn() {
@@ -3322,9 +3337,10 @@
 
         aeroGame.status = 'deck';
         aeroGame.deckX = 0;
-        aeroGame.plane = { x: 78, y: 162, targetY: 162, angle: 0 };
+        aeroGame.plane = { x: 78, y: 162, targetY: 162, vy: 0, angle: 0, hopTimer: 0 };
         aeroGame.coins = [];
         aeroGame.hazards = [];
+        aeroGame.popups = [];
         updateAeroActionBtn();
         return;
       }
@@ -3341,11 +3357,12 @@
       aeroGame.collectedCoins = 0;
       aeroGame.status = 'taking_off';
       aeroGame.deckX = 0;
-      aeroGame.plane = { x: 78, y: 162, targetY: 102, angle: 0 };
+      aeroGame.plane = { x: 78, y: 162, targetY: 108, vy: -2.4, angle: 0, hopTimer: 0 };
       aeroGame.coins = [];
       aeroGame.hazards = [];
       aeroGame.particles = [];
-      aeroGame.spawnTimer = 0;
+      aeroGame.popups = [];
+      aeroGame.spawnTimer = 18;
 
       playGameSound('launch');
       const colLabel = document.getElementById('aero-collected-label');
@@ -3358,19 +3375,23 @@
       const val = denoms[Math.floor(Math.random() * denoms.length)];
       aeroGame.coins.push({
         x: W + 24,
-        y: 44 + Math.random() * 135,
+        y: 52 + Math.random() * 116,
         r: 15,
         val,
         bob: Math.random() * Math.PI * 2
       });
     }
 
-    function spawnAeroHazard(W) {
+    function spawnAeroHazard(W, safeY = null) {
+      let hy = 52 + Math.random() * 116;
+      if (safeY !== null && Math.abs(hy - safeY) < 34) {
+        hy = hy < 110 ? Math.min(168, hy + 46) : Math.max(52, hy - 46);
+      }
       aeroGame.hazards.push({
         x: W + 28,
-        y: 44 + Math.random() * 135,
-        r: 15,
-        speed: 3.4 + Math.random() * 1.4
+        y: hy,
+        r: 14,
+        speed: 3.2 + Math.random() * 1.1
       });
     }
 
@@ -3381,9 +3402,10 @@
 
       aeroGame.status = 'deck';
       aeroGame.deckX = 0;
-      aeroGame.plane = { x: 78, y: 162, targetY: 162, angle: 0 };
+      aeroGame.plane = { x: 78, y: 162, targetY: 162, vy: 0, angle: 0, hopTimer: 0 };
       aeroGame.coins = [];
       aeroGame.hazards = [];
+      aeroGame.popups = [];
       aeroGame.clouds = Array.from({ length: 6 }, (_, i) => ({
         x: i * 85,
         y: 32 + (i % 3) * 35,
@@ -3395,7 +3417,8 @@
         const rect = canvas.getBoundingClientRect();
         const clickY = e.clientY - rect.top;
         if (aeroGame.status === 'flying' || aeroGame.status === 'taking_off') {
-          aeroGame.plane.targetY = Math.max(38, Math.min(182, clickY));
+          aeroGame.plane.targetY = Math.max(44, Math.min(176, clickY));
+          aeroGame.plane.vy = -3.2;
         }
       };
 
@@ -3467,25 +3490,54 @@
         const pl = aeroGame.plane;
         if (aeroGame.status === 'taking_off') {
           aeroGame.deckX -= 2.8;
-          pl.x += 1.2;
-          pl.y += (pl.targetY - pl.y) * 0.06;
-          pl.angle = -0.24;
+          pl.x = Math.min(115, pl.x + 1.3);
+          pl.vy += 0.14;
+          pl.y += pl.vy + (pl.targetY - pl.y) * 0.04;
+          pl.angle = Math.max(-0.34, Math.min(0.24, pl.vy * 0.08 - 0.14));
 
-          if (pl.x >= 115 && Math.abs(pl.y - pl.targetY) < 12) {
+          if (pl.x >= 115 && Math.abs(pl.y - pl.targetY) < 16) {
             aeroGame.status = 'flying';
           }
         } else if (aeroGame.status === 'flying') {
           aeroGame.deckX -= 3.5;
-          const dy = pl.targetY - pl.y;
-          pl.y += dy * 0.1;
-          pl.angle = Math.max(-0.32, Math.min(0.28, dy * 0.012));
+
+          // Автоматический полёт: самолёт сам наводится на ближайшую монету-множитель
+          let nearestCoin = null;
+          let bestDist = Infinity;
+          for (const c of aeroGame.coins) {
+            if (c.x > pl.x - 10) {
+              const d = Math.hypot(c.x - pl.x, c.y - pl.y);
+              if (d < bestDist) {
+                bestDist = d;
+                nearestCoin = c;
+              }
+            }
+          }
+
+          const cruiseY = 104 + Math.sin(now * 0.0026) * 22;
+          const desiredY = nearestCoin ? nearestCoin.y : cruiseY;
+          pl.targetY += (desiredY - pl.targetY) * 0.06;
+
+          if (pl.hopTimer > 0) {
+            pl.hopTimer--;
+            pl.vy += 0.28;
+            pl.y += pl.vy;
+          } else {
+            const dy = pl.targetY - pl.y;
+            pl.vy = dy * 0.095;
+            pl.y += pl.vy;
+          }
+
+          pl.y = Math.max(38, Math.min(182, pl.y));
+          pl.angle = Math.max(-0.36, Math.min(0.28, pl.vy * 0.085));
 
           aeroGame.spawnTimer++;
           if (aeroGame.spawnTimer % 36 === 0) {
             spawnAeroCoin(W);
           }
-          if (aeroGame.spawnTimer % 78 === 0) {
-            spawnAeroHazard(W);
+          if (aeroGame.spawnTimer % 86 === 0) {
+            const coinY = aeroGame.coins.length ? aeroGame.coins[aeroGame.coins.length - 1].y : pl.y;
+            spawnAeroHazard(W, coinY);
           }
         } else if (aeroGame.status === 'deck') {
           pl.y = H - 56 + Math.sin(aeroGame.waveOffset) * 1.5;
@@ -3503,24 +3555,15 @@
           const cy = c.y + Math.sin(c.bob) * 3.5;
 
           const dist = Math.hypot(pl.x - c.x, pl.y - cy);
-          if (aeroGame.status === 'flying' && dist < c.r + 18) {
+          if (aeroGame.status === 'flying' && dist < c.r + 19) {
             aeroGame.collectedCoins = +(aeroGame.collectedCoins + c.val).toFixed(2);
             playGameSound('coin');
+            triggerAeroMultiplierHop(pl.x, pl.y, c.val);
+
             const colLabel = document.getElementById('aero-collected-label');
             if (colLabel) colLabel.textContent = `+${formatNum(aeroGame.collectedCoins)} GRAM`;
             updateAeroActionBtn();
 
-            for (let k = 0; k < 10; k++) {
-              aeroGame.particles.push({
-                x: c.x,
-                y: cy,
-                vx: (Math.random() - 0.5) * 4,
-                vy: (Math.random() - 0.5) * 4,
-                r: 2.5,
-                alpha: 1,
-                color: '#e2e8f0'
-              });
-            }
             aeroGame.coins.splice(i, 1);
             continue;
           }
@@ -3538,7 +3581,7 @@
           hz.x -= hz.speed;
 
           const dist = Math.hypot(pl.x - hz.x, pl.y - hz.y);
-          if (aeroGame.status === 'flying' && dist < hz.r + 14) {
+          if (aeroGame.status === 'flying' && dist < hz.r + 13) {
             aeroGame.status = 'crashed';
             playGameSound('crash');
             const stageBox = document.getElementById('aero-stage-box');
@@ -3563,9 +3606,10 @@
               if (state.screen === 'game-aerodrome' && aeroGame.status === 'crashed') {
                 aeroGame.status = 'deck';
                 aeroGame.deckX = 0;
-                aeroGame.plane = { x: 78, y: 162, targetY: 162, angle: 0 };
+                aeroGame.plane = { x: 78, y: 162, targetY: 162, vy: 0, angle: 0, hopTimer: 0 };
                 aeroGame.coins = [];
                 aeroGame.hazards = [];
+                aeroGame.popups = [];
                 updateAeroActionBtn();
               }
             }, 1500);
@@ -3609,6 +3653,26 @@
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
+        }
+
+        for (let i = aeroGame.popups.length - 1; i >= 0; i--) {
+          const pop = aeroGame.popups[i];
+          pop.y -= 1.05;
+          pop.alpha -= 0.025;
+          if (pop.alpha <= 0) {
+            aeroGame.popups.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = pop.alpha;
+          ctx.font = '800 11px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = '#090B10';
+          ctx.lineWidth = 3;
+          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillText(pop.text, pop.x, pop.y);
           ctx.restore();
         }
 

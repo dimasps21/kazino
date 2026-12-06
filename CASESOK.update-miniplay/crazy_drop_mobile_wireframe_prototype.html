@@ -1,0 +1,2969 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CASESOK — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    body {
+      background-color: #050608;
+      color: #F3F4F6;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    /* Скрытие скроллбаров для горизонтальных лент */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    /* Мобильный каркас с поддержкой фоновой картинки images/fon.png */
+    .mobile-shell {
+      width: 100%;
+      max-width: 420px;
+      min-height: 100vh;
+      background-color: #0B0D12;
+      background-image: linear-gradient(to bottom, rgba(11, 13, 18, 0.72), rgba(11, 13, 18, 0.86)), url('images/fon.png');
+      background-size: cover;
+      background-position: center top;
+      background-attachment: fixed;
+      border-left: 1px solid #1E2433;
+      border-right: 1px solid #1E2433;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow-x: hidden;
+    }
+    /* Плейсхолдер-блоки без картинок */
+    .wire-box {
+      background: repeating-linear-gradient(
+        -45deg,
+        #141821,
+        #141821 8px,
+        #181D28 8px,
+        #181D28 16px
+      );
+      border: 1px dashed #2E374C;
+    }
+    .gold-border {
+      border-color: rgba(245, 185, 66, 0.45);
+    }
+    .cyan-border {
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    /* Анимация бегущей строки */
+    @keyframes marquee {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .animate-marquee {
+      display: inline-flex;
+      white-space: nowrap;
+      animation: marquee 14s linear infinite;
+    }
+    /* Плавная прокрутка рулетки */
+    .roulette-track {
+      transition: transform 3.4s cubic-bezier(0.1, 0.88, 0.16, 1);
+      will-change: transform;
+    }
+    .roulette-track-fast {
+      transition: transform 0.75s cubic-bezier(0.12, 0.85, 0.22, 1);
+      will-change: transform;
+    }
+    @keyframes winPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+    .win-card-highlight {
+      animation: winPulse 0.6s ease-in-out 2;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+      border-color: #38bdf8 !important;
+    }
+    /* Эффект бликов на обложках кейсов */
+    .case-art-card {
+      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.45);
+    }
+    /* Тряска экрана при взрыве кометы */
+    @keyframes cometCrashShake {
+      0%, 100% { transform: translate(0, 0); }
+      15% { transform: translate(-6px, 4px); }
+      30% { transform: translate(6px, -4px); }
+      45% { transform: translate(-5px, -3px); }
+      60% { transform: translate(5px, 3px); }
+      75% { transform: translate(-3px, 2px); }
+    }
+    .crash-shake {
+      animation: cometCrashShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="mobile-shell" id="app">
+    <!-- ==================== СИСТЕМНАЯ ШАПКА TMA ==================== -->
+    <div class="sticky top-0 z-40 bg-[#0B0D12]/85 backdrop-blur-md border-b border-[#1D2230]">
+      <!-- Полоса Telegram Mini App -->
+      <div class="flex items-center justify-between px-3 pt-2.5 pb-1.5">
+        <button onclick="handleTopLeftAction()" id="top-left-btn" class="w-8 h-8 rounded-full bg-[#161B26] border border-[#262E40] flex items-center justify-center text-xs font-bold text-gray-300 active:scale-95">
+          ✕
+        </button>
+        <div class="text-center leading-tight">
+          <div class="text-[13px] font-extrabold tracking-wider text-white">CASESOK</div>
+          <div class="text-[10px] text-gray-400">мини-приложение</div>
+        </div>
+        <button onclick="showToast('Меню CASESOK')" class="w-8 h-8 rounded-full bg-[#161B26] border border-[#262E40] flex items-center justify-center text-xs font-bold text-gray-300 active:scale-95">
+          •••
+        </button>
+      </div>
+
+      <!-- Панель пользователя и баланса (фиксирована на всех экранах) -->
+      <div class="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-[#141821] via-[#181D29] to-[#141821] border-t border-[#1D2230]">
+        <div class="flex items-center gap-2.5">
+          <!-- Кнопка Аватар -> открывает Профиль (подтягивается из Telegram WebApp) -->
+          <button onclick="navigateTo('profile')" id="header-avatar-btn" class="w-11 h-11 rounded-full wire-box gold-border overflow-hidden flex items-center justify-center text-[8px] font-bold text-amber-300 text-center leading-tight active:scale-95 shrink-0">
+            [ АВАТАР ]
+          </button>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] text-gray-400">Ваш баланс</span>
+              <span class="text-[9px] px-1.5 py-0.2 rounded-full border border-dashed border-gray-500 text-gray-300">О ДЕМО</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-base font-extrabold text-white leading-tight">
+              <img src="images/gem.png" alt="GRAM" class="w-4 h-4 object-contain inline-block shrink-0" onerror="if(!this.dataset.triedRoot){this.dataset.triedRoot='1';this.src='gem.png';}else{this.style.display='none';this.nextElementSibling.style.display='inline';}" /><span style="display:none;" class="text-sky-400 text-xs">◆</span>
+              <span id="balance-gram">0,29</span>
+            </div>
+            <div class="text-[10px] text-amber-400 font-medium">
+              ≈ <span id="balance-stars">20</span> ★ ⇄
+            </div>
+          </div>
+        </div>
+
+        <!-- Кнопка Пополнить -->
+        <button onclick="openDepositModal()" class="px-3.5 py-2 rounded-xl bg-sky-100 hover:bg-white text-[#0B0D12] font-bold text-xs flex items-center gap-1.5 shadow-sm active:scale-95">
+          <span class="text-[10px] font-extrabold border border-[#0B0D12] rounded px-1">+</span>
+          <span>Пополнить</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== ОСНОВНОЙ КОНТЕЙНЕР ЭКРАНОВ ==================== -->
+    <main id="screen-container" class="flex-1 px-3 pt-3 pb-24 space-y-3 overflow-y-auto">
+      <!-- Контент рендерится динамически через JS -->
+    </main>
+
+    <!-- ==================== НИЖНЯЯ ПАНЕЛЬ НАВИГАЦИИ (5 ВКЛАДОК) ==================== -->
+    <nav id="bottom-nav" class="fixed bottom-2 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[396px] z-40 bg-[#141821]/95 backdrop-blur-md border border-[#283044] rounded-full px-1.5 py-1.5 flex items-center justify-between shadow-2xl">
+      <button onclick="navigateTo('inventory')" data-nav="inventory" class="nav-btn flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 transition">
+        <span class="text-[9px] font-bold mb-0.5">[ИНВ]</span>
+        <span>Инвентарь</span>
+      </button>
+      <button onclick="navigateTo('rating')" data-nav="rating" class="nav-btn flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 transition">
+        <span class="text-[9px] font-bold mb-0.5">[ТОП]</span>
+        <span>Рейтинг</span>
+      </button>
+      <button onclick="navigateTo('home')" data-nav="home" class="nav-btn flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30 transition">
+        <span class="text-[9px] font-bold mb-0.5">[ДОМ]</span>
+        <span>Главная</span>
+      </button>
+      <button onclick="navigateTo('rewards')" data-nav="rewards" class="nav-btn flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 transition">
+        <span class="text-[9px] font-bold mb-0.5">[ДАР]</span>
+        <span>Награды</span>
+      </button>
+      <button onclick="navigateTo('earn')" data-nav="earn" class="nav-btn relative flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 border border-amber-500/30 transition">
+        <span class="absolute -top-2 right-1 px-1.5 py-0.2 rounded-full bg-amber-500 text-[#0B0D12] text-[8px] font-extrabold tracking-tight">HOT</span>
+        <span class="text-[9px] font-bold mb-0.5">[REF]</span>
+        <span>Заработок</span>
+      </button>
+    </nav>
+
+    <!-- ==================== МОДАЛЬНОЕ ОКНО ПОПОЛНЕНИЯ ==================== -->
+    <div id="deposit-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center">
+      <div class="w-full max-w-[420px] bg-[#141821] border-t border-[#2B3448] rounded-t-3xl p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-white">Пополнение баланса</h3>
+          <button onclick="closeDepositModal()" class="w-8 h-8 rounded-full bg-[#1C2230] text-gray-400 text-xs font-bold">✕</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="method-stars-btn" onclick="selectDepositMethod('stars')" class="dep-method py-2.5 px-3 rounded-xl bg-amber-500/15 border border-amber-400 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5">
+            <span>★ Telegram Stars</span>
+          </button>
+          <button id="method-gram-btn" onclick="selectDepositMethod('gram')" class="dep-method py-2.5 px-3 rounded-xl bg-[#0B0D12] border border-[#262E40] text-gray-400 text-xs font-bold flex items-center justify-center gap-1.5">
+            <img src="images/gem.png" alt="GRAM" class="w-3.5 h-3.5 object-contain inline-block" onerror="if(!this.dataset.triedRoot){this.dataset.triedRoot='1';this.src='gem.png';}else{this.style.display='none';this.nextElementSibling.style.display='inline';}" /><span style="display:none;" class="text-sky-400">◆</span>
+            <span>GRAMM / TON</span>
+          </button>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label id="deposit-input-label" class="text-[11px] text-gray-400">Количество звёзд (Telegram Stars ★)</label>
+            <span class="text-[10px] text-amber-300 font-semibold">Курс: 69 ★ = 1 GRAMM</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="deposit-input" type="number" value="100" min="1" oninput="updateDepositConversionPreview()" class="w-full bg-[#0B0D12] border border-[#2B3448] rounded-xl px-3 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-amber-400" />
+            <button onclick="setQuickDeposit(50)" id="quick-btn-1" class="px-2.5 py-2.5 rounded-xl bg-[#1C2230] text-xs font-bold text-gray-300 shrink-0">50 ★</button>
+            <button onclick="setQuickDeposit(100)" id="quick-btn-2" class="px-2.5 py-2.5 rounded-xl bg-[#1C2230] text-xs font-bold text-gray-300 shrink-0">100 ★</button>
+            <button onclick="setQuickDeposit(500)" id="quick-btn-3" class="px-2.5 py-2.5 rounded-xl bg-[#1C2230] text-xs font-bold text-gray-300 shrink-0">500 ★</button>
+          </div>
+        </div>
+
+        <!-- Блок автоматической конвертации в GRAMM -->
+        <div id="deposit-conversion-box" class="bg-[#0B0D12] border border-sky-500/30 rounded-xl p-3 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] text-gray-400">Мгновенно зачислится на баланс:</div>
+            <div class="text-[10px] text-gray-500 mt-0.5">Автоконвертация по курсу 1 ★ ≈ 0,0145 GRAMM</div>
+          </div>
+          <div class="text-sm font-extrabold text-sky-400 flex items-center gap-1">
+            <img src="images/gem.png" alt="GRAM" class="w-4 h-4 object-contain inline-block" onerror="if(!this.dataset.triedRoot){this.dataset.triedRoot='1';this.src='gem.png';}else{this.style.display='none';}" />
+            <span id="deposit-converted-gram">1,45</span> GRAMM
+          </div>
+        </div>
+
+        <button id="confirm-deposit-btn" onclick="confirmDeposit()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-[#0B0D12] font-extrabold text-sm active:scale-98">
+          Оплатить 100 ★ и получить 1,45 GRAMM
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ (TOAST) ==================== -->
+    <div id="toast" class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200 bg-[#1E2536] border border-amber-400/50 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg whitespace-nowrap">
+      Сообщение
+    </div>
+  </div>
+
+  <script>
+    // ==================== ЕДИНЫЙ БЛОК ЦЕН НА ВСЕ NFT И МОНЕТЫ ====================
+    const NFT_PRICES = {
+      'nekohelmet-12260': 35.00,
+      'jellybunny-7023': 18.50,
+      'ionicdryer-20267': 14.00,
+      'evileye-55536': 11.50,
+      'berrybox-45053': 9.00,
+      'lightsword-100143': 42.00,
+      'spicedwine-26444': 21.00,
+      'snakebox-6872': 15.00,
+      'finepen-34671': 10.50,
+      'electricskull-8788': 55.00,
+      'crystalball-8473': 28.00,
+      'skullflower-3425': 19.50,
+      'chillflame-271552': 14.50,
+      'rarebird-4914': 75.00,
+      'tamagadget-54445': 38.00,
+      'jackinthebox-88876': 24.00,
+      'nekohelmet-5892': 120.00,
+      'diamondring-6456': 65.00,
+      'swagbag-96158': 40.00,
+      '2.2gram': 2.20,
+      '1.5gramm': 1.50,
+      '1gramm': 1.00,
+      '0.92gramm': 0.92,
+      '0.55gramm': 0.55
+    };
+
+    function getItemPriceNum(name, fallback) {
+      return Object.prototype.hasOwnProperty.call(NFT_PRICES, name)
+        ? Number(NFT_PRICES[name])
+        : (Number(fallback) || 0);
+    }
+
+    function formatItemPrice(num) {
+      return Number(num).toFixed(2).replace('.', ',');
+    }
+
+    // ==================== СОСТОЯНИЕ ПРИЛОЖЕНИЯ ====================
+    const state = {
+      screen: 'home',
+      prevScreen: 'home',
+      balance: 0.29,
+      soundEnabled: true,
+      caseFilter: 'Все',
+      selectedCase: null,
+      caseMultiplier: 1,
+      fastOpen: false,
+      isSpinning: false,
+      cometBet: 0.30,
+      cometAutoCashout: '2.00×',
+      cometAutoBet: false,
+      plinkoDiff: 'Средняя',
+      plinkoCurrency: 'GRAM',
+      towerDiff: 'Средняя',
+      upgradeTab: 'ОДНА ЦЕЛЬ',
+      upgradeMult: '×2',
+      mineBet: 0.5,
+      mineTurbo: false,
+      mineEmptySpins: 0,
+      incognito: false,
+      lang: 'Русский',
+      currency: 'GRAM',
+      quality: 'HD',
+      inventory: [],
+      tgUser: {
+        name: 'Omnix',
+        username: '@luwle_luele',
+        photoUrl: ''
+      },
+      onlineUsers: 134,
+      liveDrops: [],
+      depositMethod: 'stars',
+      starsPerGram: 69
+    };
+
+    function handleTopLeftAction() {
+      if (state.screen === 'home') {
+        try {
+          if (window.Telegram && window.Telegram.WebApp) {
+            window.Telegram.WebApp.close();
+          } else {
+            showToast('Закрытие мини-приложения');
+          }
+        } catch (e) {
+          showToast('Закрытие мини-приложения');
+        }
+      } else {
+        navigateTo('home');
+      }
+    }
+
+    // ==================== ЗВУКОВЫЕ ЭФФЕКТЫ (WEB AUDIO API) ====================
+    function playCometSound(type) {
+      if (!state.soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!window._cometAudioCtx) {
+          window._cometAudioCtx = new AudioCtx();
+        }
+        const ctx = window._cometAudioCtx;
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const now = ctx.currentTime;
+        if (type === 'launch') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(520, now + 0.45);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.5);
+        } else if (type === 'cashout') {
+          [587.33, 880].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+            gain.gain.setValueAtTime(0.12, now + idx * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.25);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.08);
+            osc.stop(now + idx * 0.08 + 0.26);
+          });
+        } else if (type === 'crash') {
+          const bufferSize = ctx.sampleRate * 0.45;
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.14));
+          }
+          const noise = ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(480, now);
+          filter.frequency.exponentialRampToValueAtTime(75, now + 0.42);
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          noise.start(now);
+        }
+      } catch (e) {}
+    }
+
+    // ==================== ИНИЦИАЛИЗАЦИЯ TELEGRAM WEBAPP ====================
+    function initTelegramUser() {
+      try {
+        const tg = window.Telegram && window.Telegram.WebApp;
+        if (tg) {
+          tg.ready();
+          tg.expand();
+          const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+          if (u) {
+            const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ').trim();
+            if (fullName) state.tgUser.name = fullName;
+            if (u.username) state.tgUser.username = '@' + u.username;
+            if (u.photo_url) state.tgUser.photoUrl = u.photo_url;
+          }
+        }
+      } catch (e) {}
+      updateHeaderAvatar();
+    }
+
+    function renderAvatarHTML(sizeClass, textClass) {
+      if (state.tgUser.photoUrl && !state.incognito) {
+        return `<img src="${state.tgUser.photoUrl}" alt="TG Avatar" class="w-full h-full object-cover block rounded-full" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" /><span style="display:none;" class="${textClass || 'text-[9px]'} font-extrabold text-amber-300 items-center justify-center w-full h-full">${(state.tgUser.name || 'U').slice(0, 2).toUpperCase()}</span>`;
+      }
+      const initials = state.incognito ? 'ИНК' : (state.tgUser.name || 'TG').slice(0, 2).toUpperCase();
+      return `<span class="${textClass || 'text-[10px]'} font-extrabold text-amber-300">${initials}</span>`;
+    }
+
+    function updateHeaderAvatar() {
+      const btn = document.getElementById('header-avatar-btn');
+      if (btn) {
+        btn.innerHTML = renderAvatarHTML('w-11 h-11', 'text-[11px]');
+      }
+    }
+
+    // ==================== ЖИВАЯ ЛЕНТА ДРОПОВ ИЗ КЕЙСОВ ====================
+    const botNicknames = [
+      'ace_high', 'ton_holder', 'k1ra', 'v1per', 'gram_miner',
+      'ghost_rider', 'wave', 'jarl', 'notcoin_bro', 'timur_uz', 'zlatan', 'ShadowRay'
+    ];
+
+    function initLiveDropsFeed() {
+      if (state.liveDrops.length > 0) return;
+      const allPool = [
+        ...case1Items,
+        ...case2Items.slice(0, 4),
+        ...case3Items.slice(0, 4),
+        ...case4Items.slice(0, 3),
+        ...case5Items.slice(0, 3)
+      ].map(enrichItemWithPrice);
+
+      for (let i = 0; i < 8; i++) {
+        const rndItem = allPool[Math.floor(Math.random() * allPool.length)];
+        const rndNick = botNicknames[Math.floor(Math.random() * botNicknames.length)];
+        state.liveDrops.push({
+          user: rndNick,
+          item: rndItem,
+          caseLabel: 'Кейс ' + (Math.floor(Math.random() * 5) + 1)
+        });
+      }
+    }
+
+    function pushLiveDrop(user, item, caseLabel) {
+      state.liveDrops.unshift({ user, item, caseLabel });
+      if (state.liveDrops.length > 12) {
+        state.liveDrops.pop();
+      }
+      updateLiveFeedDOM();
+    }
+
+    function updateLiveFeedDOM() {
+      const onlineEl = document.getElementById('live-online-count');
+      if (onlineEl) {
+        onlineEl.textContent = state.onlineUsers;
+      }
+      const lastUserEl = document.getElementById('live-last-user');
+      const lastPriceEl = document.getElementById('live-last-price');
+      if (lastUserEl && lastPriceEl && state.liveDrops[0]) {
+        lastUserEl.textContent = state.liveDrops[0].user;
+        lastPriceEl.textContent = state.liveDrops[0].item.price;
+      }
+      const stripEl = document.getElementById('live-drops-strip');
+      if (stripEl) {
+        stripEl.innerHTML = state.liveDrops.slice(0, 6).map(d => `
+          <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-1 flex flex-col items-center text-center overflow-hidden">
+            <div class="w-full aspect-square rounded-lg wire-box ${
+              d.item.tier === 'gold' ? 'gold-border' : d.item.tier === 'purple' ? 'border-purple-400/50' : 'cyan-border'
+            } overflow-hidden flex items-center justify-center">
+              ${renderItemVisual(d.item, true)}
+            </div>
+            <div class="w-full text-[8px] font-bold text-gray-200 truncate mt-1 px-0.5">${d.user}</div>
+            <div class="text-[8px] font-extrabold text-sky-400 leading-none pb-0.5">${d.item.price}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function startRealtimeSimulation() {
+      if (window._liveSimInterval) clearInterval(window._liveSimInterval);
+      window._liveSimInterval = setInterval(() => {
+        const delta = Math.floor(Math.random() * 7) - 3;
+        state.onlineUsers = Math.max(108, Math.min(185, state.onlineUsers + delta));
+
+        const cObj = casesData[Math.floor(Math.random() * casesData.length)];
+        const pool = getItemsForCase(cObj);
+        const dropped = pickWeightedItem(pool);
+        const nick = botNicknames[Math.floor(Math.random() * botNicknames.length)];
+        pushLiveDrop(nick, dropped, cObj.label);
+      }, 3200);
+    }
+
+    function gemIcon(sizeClass = 'w-3.5 h-3.5') {
+      return `<img src="images/gem.png" alt="GRAM" class="${sizeClass} object-contain inline-block align-middle shrink-0" onerror="if(!this.dataset.triedRoot){this.dataset.triedRoot='1';this.src='gem.png';}else{this.style.display='none';this.nextElementSibling.style.display='inline';}" /><span style="display:none;" class="text-sky-400">◆</span>`;
+    }
+
+    // ==================== ДАННЫЕ КЕЙСОВ ====================
+    const casesData = [
+      { id: 1, label: 'Кейс 1', price: 2, sub: '2 GRAM', cat: 'Дешёвые', badge: '', imgPath: 'images/case-1.png' },
+      { id: 2, label: 'Кейс 2', price: 3, sub: '3 GRAM', cat: 'Дешёвые', badge: '', imgPath: 'images/case-2.png' },
+      { id: 3, label: 'Кейс 3', price: 6, sub: '6 GRAM', cat: 'Средние', badge: 'Хит', imgPath: 'images/case-3.png' },
+      { id: 4, label: 'Кейс 4', price: 10, sub: '10 GRAM', cat: 'Средние', badge: '', imgPath: 'images/case-4.png' },
+      { id: 5, label: 'Кейс 5', price: 20, sub: '20 GRAM', cat: 'Дорогие', badge: 'Топ', imgPath: 'images/case-5.png' }
+    ];
+
+    function renderCaseCoverArt(c) {
+      return `
+        <div class="w-full h-full relative bg-[#0E121B] flex items-center justify-center">
+          <img
+            src="${c.imgPath}"
+            alt="${c.label}"
+            class="w-full h-full object-cover block"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+          />
+          <div style="display:none;" class="w-full h-full wire-box gold-border flex-col items-center justify-center p-2 text-center">
+            <span class="text-[11px] font-extrabold text-amber-300">[ ${c.label.toUpperCase()} ]</span>
+            <span class="text-[9px] text-gray-400 mt-1 break-all">${c.imgPath}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    const case1Items = [
+      { name: 'nekohelmet-12260', tier: 'gold', type: 'nft', weight: 1, imgPath: 'images/items/nekohelmet-12260.png' },
+      { name: 'jellybunny-7023', tier: 'gold', type: 'nft', weight: 2, imgPath: 'images/items/jellybunny-7023.png' },
+      { name: 'ionicdryer-20267', tier: 'purple', type: 'nft', weight: 2, imgPath: 'images/items/ionicdryer-20267.png' },
+      { name: 'evileye-55536', tier: 'purple', type: 'nft', weight: 2, imgPath: 'images/items/evileye-55536.png' },
+      { name: 'berrybox-45053', tier: 'purple', type: 'nft', weight: 3, imgPath: 'images/items/berrybox-45053.png' },
+      { name: '2.2gram', tier: 'indigo', type: 'gram', weight: 12, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', tier: 'indigo', type: 'gram', weight: 16, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', tier: 'indigo', type: 'gram', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', tier: 'blue', type: 'gram', weight: 20, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', tier: 'blue', type: 'gram', weight: 22, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    const case2Items = [
+      { name: 'lightsword-100143', tier: 'gold', type: 'nft', weight: 1, imgPath: 'images/items/lightsword-100143.png' },
+      { name: 'spicedwine-26444', tier: 'gold', type: 'nft', weight: 2, imgPath: 'images/items/spicedwine-26444.png' },
+      { name: 'snakebox-6872', tier: 'purple', type: 'nft', weight: 3, imgPath: 'images/items/snakebox-6872.png' },
+      { name: 'finepen-34671', tier: 'purple', type: 'nft', weight: 3, imgPath: 'images/items/finepen-34671.png' },
+      { name: '2.2gram', tier: 'indigo', type: 'gram', weight: 13, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', tier: 'indigo', type: 'gram', weight: 16, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', tier: 'indigo', type: 'gram', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', tier: 'blue', type: 'gram', weight: 20, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', tier: 'blue', type: 'gram', weight: 22, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    const case3Items = [
+      { name: 'electricskull-8788', tier: 'gold', type: 'nft', weight: 1, imgPath: 'images/items/electricskull-8788.png' },
+      { name: 'crystalball-8473', tier: 'gold', type: 'nft', weight: 2, imgPath: 'images/items/crystalball-8473.png' },
+      { name: 'skullflower-3425', tier: 'purple', type: 'nft', weight: 3, imgPath: 'images/items/skullflower-3425.png' },
+      { name: 'chillflame-271552', tier: 'purple', type: 'nft', weight: 3, imgPath: 'images/items/chillflame-271552.png' },
+      { name: '2.2gram', tier: 'indigo', type: 'gram', weight: 15, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', tier: 'indigo', type: 'gram', weight: 18, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', tier: 'indigo', type: 'gram', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', tier: 'blue', type: 'gram', weight: 19, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', tier: 'blue', type: 'gram', weight: 19, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    const case4Items = [
+      { name: 'rarebird-4914', tier: 'gold', type: 'nft', weight: 1, imgPath: 'images/items/rarebird-4914.png' },
+      { name: 'tamagadget-54445', tier: 'gold', type: 'nft', weight: 2, imgPath: 'images/items/tamagadget-54445.png' },
+      { name: 'jackinthebox-88876', tier: 'purple', type: 'nft', weight: 3, imgPath: 'images/items/jackinthebox-88876.png' },
+      { name: '2.2gram', tier: 'indigo', type: 'gram', weight: 18, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', tier: 'indigo', type: 'gram', weight: 20, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', tier: 'indigo', type: 'gram', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', tier: 'blue', type: 'gram', weight: 18, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', tier: 'blue', type: 'gram', weight: 18, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    const case5Items = [
+      { name: 'nekohelmet-5892', tier: 'gold', type: 'nft', weight: 1, imgPath: 'images/items/nekohelmet-5892.png' },
+      { name: 'diamondring-6456', tier: 'gold', type: 'nft', weight: 2, imgPath: 'images/items/diamondring-6456.png' },
+      { name: 'swagbag-96158', tier: 'purple', type: 'nft', weight: 3, imgPath: 'images/items/swagbag-96158.png' },
+      { name: '2.2gram', tier: 'indigo', type: 'gram', weight: 20, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', tier: 'indigo', type: 'gram', weight: 20, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', tier: 'indigo', type: 'gram', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', tier: 'blue', type: 'gram', weight: 17, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', tier: 'blue', type: 'gram', weight: 17, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    function enrichItemWithPrice(item) {
+      const priceNum = getItemPriceNum(item.name, 0);
+      return {
+        ...item,
+        priceNum,
+        price: formatItemPrice(priceNum)
+      };
+    }
+
+    function getItemsForCase(caseObj) {
+      let list = case1Items;
+      if (caseObj && caseObj.id === 2) list = case2Items;
+      else if (caseObj && caseObj.id === 3) list = case3Items;
+      else if (caseObj && caseObj.id === 4) list = case4Items;
+      else if (caseObj && caseObj.id === 5) list = case5Items;
+      return list.map(enrichItemWithPrice);
+    }
+
+    function pickWeightedItem(items) {
+      const totalWeight = items.reduce((sum, item) => sum + (item.weight || 10), 0);
+      let roll = Math.random() * totalWeight;
+      for (const item of items) {
+        roll -= (item.weight || 10);
+        if (roll <= 0) return item;
+      }
+      return items[items.length - 1];
+    }
+
+    function renderItemVisual(item, compact = false) {
+      if (item.imgPath) {
+        return `
+          <div class="w-full h-full relative flex items-center justify-center bg-[#10141E]">
+            <img
+              src="${item.imgPath}"
+              alt="${item.name}"
+              class="w-full h-full object-cover block"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+            />
+            <div style="display:none;" class="w-full h-full flex-col items-center justify-center p-1 text-center">
+              <span class="${compact ? 'text-[8px]' : 'text-[9px]'} font-bold text-gray-200 leading-tight break-all">${item.name}</span>
+              ${compact ? '' : `<span class="text-[7px] text-gray-500 mt-0.5 break-all">${item.imgPath}</span>`}
+            </div>
+          </div>
+        `;
+      }
+      return `<span class="text-[9px] font-bold text-gray-200 p-1 text-center">[${item.name}]</span>`;
+    }
+
+    const ranksData = [
+      { name: 'Креветка', req: 'С первой ставки', rakeback: '0,15%', current: true },
+      { name: 'Краб', req: '500 GRAM', rakeback: '0,20%', current: false },
+      { name: 'Рыбка', req: '1 500 GRAM', rakeback: '0,30%', current: false },
+      { name: 'Осьминог', req: '5 000 GRAM', rakeback: '0,40%', current: false },
+      { name: 'Дельфин', req: '15 000 GRAM', rakeback: '0,50%', current: false },
+      { name: 'Акула', req: '40 000 GRAM', rakeback: '0,60%', current: false },
+      { name: 'Косатка', req: '100 000 GRAM', rakeback: '0,70%', current: false },
+      { name: 'Кит', req: '250 000 GRAM', rakeback: '0,80%', current: false },
+      { name: 'Мегалодон', req: '500 000 GRAM', rakeback: '0,85%', current: false },
+      { name: 'Посейдон', req: '1 000 000 GRAM', rakeback: '0,90%', current: false }
+    ];
+
+    // ==================== УТИЛИТЫ И НАВИГАЦИЯ ====================
+    function formatNum(num) {
+      return Number(num).toFixed(2).replace('.', ',');
+    }
+
+    function updateBalanceUI() {
+      document.getElementById('balance-gram').textContent = formatNum(state.balance);
+      document.getElementById('balance-stars').textContent = Math.floor(state.balance * state.starsPerGram);
+      const cometBalEl = document.getElementById('comet-header-bal');
+      if (cometBalEl) {
+        cometBalEl.innerHTML = `${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}`;
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function openDepositModal() {
+      document.getElementById('deposit-modal').classList.remove('hidden');
+      selectDepositMethod(state.depositMethod || 'stars');
+    }
+
+    function closeDepositModal() {
+      document.getElementById('deposit-modal').classList.add('hidden');
+    }
+
+    function selectDepositMethod(method) {
+      state.depositMethod = method;
+      const starsBtn = document.getElementById('method-stars-btn');
+      const gramBtn = document.getElementById('method-gram-btn');
+      const label = document.getElementById('deposit-input-label');
+      const input = document.getElementById('deposit-input');
+      const q1 = document.getElementById('quick-btn-1');
+      const q2 = document.getElementById('quick-btn-2');
+      const q3 = document.getElementById('quick-btn-3');
+
+      if (method === 'stars') {
+        starsBtn.className = 'dep-method py-2.5 px-3 rounded-xl bg-amber-500/15 border border-amber-400 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5';
+        gramBtn.className = 'dep-method py-2.5 px-3 rounded-xl bg-[#0B0D12] border border-[#262E40] text-gray-400 text-xs font-bold flex items-center justify-center gap-1.5';
+        label.textContent = 'Количество звёзд (Telegram Stars ★)';
+        input.value = 100;
+        q1.textContent = '50 ★';
+        q2.textContent = '100 ★';
+        q3.textContent = '500 ★';
+      } else {
+        gramBtn.className = 'dep-method py-2.5 px-3 rounded-xl bg-sky-500/15 border border-sky-400 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5';
+        starsBtn.className = 'dep-method py-2.5 px-3 rounded-xl bg-[#0B0D12] border border-[#262E40] text-gray-400 text-xs font-bold flex items-center justify-center gap-1.5';
+        label.textContent = 'Сумма пополнения (GRAMM)';
+        input.value = 10;
+        q1.textContent = '+5';
+        q2.textContent = '+25';
+        q3.textContent = '+100';
+      }
+      updateDepositConversionPreview();
+    }
+
+    function setQuickDeposit(val) {
+      document.getElementById('deposit-input').value = val;
+      updateDepositConversionPreview();
+    }
+
+    function updateDepositConversionPreview() {
+      const raw = parseFloat(document.getElementById('deposit-input').value) || 0;
+      const gramOut = document.getElementById('deposit-converted-gram');
+      const btn = document.getElementById('confirm-deposit-btn');
+
+      if (state.depositMethod === 'stars') {
+        const stars = Math.max(0, Math.floor(raw));
+        const convertedGram = +(stars / state.starsPerGram).toFixed(2);
+        gramOut.textContent = formatNum(convertedGram);
+        btn.className = 'w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-[#0B0D12] font-extrabold text-sm active:scale-98';
+        btn.textContent = `Оплатить ${stars} ★ → получить ${formatNum(convertedGram)} GRAMM`;
+      } else {
+        const gramVal = +raw.toFixed(2);
+        gramOut.textContent = formatNum(gramVal);
+        btn.className = 'w-full py-3 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 text-[#0B0D12] font-extrabold text-sm active:scale-98';
+        btn.textContent = `Пополнить на +${formatNum(gramVal)} GRAMM`;
+      }
+    }
+
+    function creditConvertedGram(gramAmount, sourceText) {
+      state.balance = +(state.balance + gramAmount).toFixed(2);
+      updateBalanceUI();
+      closeDepositModal();
+      showToast(`${sourceText} +${formatNum(gramAmount)} GRAMM зачислено!`);
+      if (state.screen !== 'game-comet') {
+        renderScreen();
+      }
+    }
+
+    function confirmDeposit() {
+      const raw = parseFloat(document.getElementById('deposit-input').value) || 0;
+      if (raw <= 0) {
+        showToast('Введите сумму больше 0');
+        return;
+      }
+
+      if (state.depositMethod === 'stars') {
+        const stars = Math.floor(raw);
+        if (stars < 1) {
+          showToast('Минимум 1 звезда ★');
+          return;
+        }
+        const convertedGram = +(stars / state.starsPerGram).toFixed(2);
+        const tg = window.Telegram && window.Telegram.WebApp;
+
+        if (tg && typeof tg.openInvoice === 'function' && window.STARS_INVOICE_URL) {
+          tg.openInvoice(window.STARS_INVOICE_URL, (status) => {
+            if (status === 'paid') {
+              creditConvertedGram(convertedGram, `Оплачено ${stars} ★ →`);
+            } else if (status === 'cancelled') {
+              showToast('Оплата звёздами отменена');
+            } else {
+              showToast('Ошибка оплаты Stars: ' + status);
+            }
+          });
+        } else {
+          creditConvertedGram(convertedGram, `Зачислено ${stars} ★ →`);
+        }
+      } else {
+        creditConvertedGram(+raw.toFixed(2), 'Баланс пополнен:');
+      }
+    }
+
+    function navigateTo(screenName, payload = null) {
+      if (state.screen === 'game-comet' && screenName !== 'game-comet') {
+        stopCometEngine();
+      }
+      state.prevScreen = state.screen;
+      state.screen = screenName;
+      if (payload) {
+        state.selectedCase = payload;
+      }
+
+      const topLeftBtn = document.getElementById('top-left-btn');
+      topLeftBtn.textContent = screenName === 'home' ? '✕' : '<';
+
+      const mainTabs = ['inventory', 'rating', 'home', 'rewards', 'earn'];
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const navKey = btn.getAttribute('data-nav');
+        if (navKey === screenName) {
+          btn.className = 'nav-btn relative flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30 transition';
+        } else if (navKey === 'earn') {
+          btn.className = 'nav-btn relative flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 border border-amber-500/30 transition';
+        } else {
+          btn.className = 'nav-btn relative flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 transition';
+        }
+      });
+
+      const bottomNav = document.getElementById('bottom-nav');
+      if (mainTabs.includes(screenName) || screenName === 'profile') {
+        bottomNav.classList.remove('hidden');
+      } else {
+        bottomNav.classList.add('hidden');
+      }
+
+      renderScreen();
+      document.getElementById('screen-container').scrollTop = 0;
+    }
+
+    // ==================== РЕНДЕРИНГ ЭКРАНОВ ====================
+    function renderScreen() {
+      const container = document.getElementById('screen-container');
+      switch (state.screen) {
+        case 'home':
+          container.innerHTML = renderHome();
+          break;
+        case 'case-detail':
+          container.innerHTML = renderCaseDetail();
+          break;
+        case 'game-comet':
+          container.innerHTML = renderGameComet();
+          initCometEngine();
+          break;
+        case 'game-pvp':
+          container.innerHTML = renderGamePvp();
+          break;
+        case 'game-plinko':
+          container.innerHTML = renderGamePlinko();
+          break;
+        case 'game-tower':
+          container.innerHTML = renderGameTower();
+          break;
+        case 'game-upgrade':
+          container.innerHTML = renderGameUpgrade();
+          break;
+        case 'game-mine':
+          container.innerHTML = renderGameMine();
+          break;
+        case 'case-battles':
+          container.innerHTML = renderCaseBattles();
+          break;
+        case 'inventory':
+          container.innerHTML = renderInventory();
+          break;
+        case 'rating':
+          container.innerHTML = renderRating();
+          break;
+        case 'rewards':
+          container.innerHTML = renderRewards();
+          break;
+        case 'earn':
+          container.innerHTML = renderEarn();
+          break;
+        case 'profile':
+          container.innerHTML = renderProfile();
+          break;
+        default:
+          container.innerHTML = renderHome();
+      }
+    }
+
+    // -------------------- ЭКРАН 1: ГЛАВНАЯ --------------------
+    function renderHome() {
+      const filters = ['Все', 'Бесплатные', 'Дешёвые', 'Средние', 'Дорогие'];
+      const filteredCases = state.caseFilter === 'Все'
+        ? casesData
+        : casesData.filter(c => c.cat === state.caseFilter);
+
+      return `
+        <!-- Блок 1: Live-лента выпадений и онлайн 100+ -->
+        <section class="bg-[#141821] border border-purple-500/35 rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-11 h-11 rounded-xl wire-box gold-border flex flex-col items-center justify-center text-[8px] font-bold text-amber-300 text-center leading-tight">
+                <span>[ LIVE ]</span>
+                <span class="text-emerald-400">ДРОПЫ</span>
+              </div>
+              <div>
+                <div class="text-xs font-semibold text-purple-200 flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.2 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[9px] font-bold">● Live</span>
+                  <span>В сети: <strong id="live-online-count" class="text-white">${state.onlineUsers}</strong></span>
+                </div>
+                <div class="text-[11px] text-gray-400 mt-0.5">Открытия кейсов в реальном времени</div>
+              </div>
+            </div>
+            <div class="text-right text-[10px] leading-snug">
+              <div class="text-gray-400">Последний дроп:</div>
+              <div class="text-white font-semibold">
+                <span id="live-last-user">${state.liveDrops[0] ? state.liveDrops[0].user : 'ace_high'}</span>,
+                <span id="live-last-price" class="text-sky-400">${state.liveDrops[0] ? state.liveDrops[0].item.price : '1,50'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="live-drops-strip" class="grid grid-cols-6 gap-1.5 pt-0.5">
+            ${state.liveDrops.slice(0, 6).map(d => `
+              <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-1 flex flex-col items-center text-center overflow-hidden">
+                <div class="w-full aspect-square rounded-lg wire-box ${
+                  d.item.tier === 'gold' ? 'gold-border' : d.item.tier === 'purple' ? 'border-purple-400/50' : 'cyan-border'
+                } overflow-hidden flex items-center justify-center">
+                  ${renderItemVisual(d.item, true)}
+                </div>
+                <div class="w-full text-[8px] font-bold text-gray-200 truncate mt-1 px-0.5">${d.user}</div>
+                <div class="text-[8px] font-extrabold text-sky-400 leading-none pb-0.5">${d.item.price}</div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <!-- Блок 2: Баннер Игра 1 Комета -->
+        <button onclick="navigateTo('game-comet')" class="w-full text-left bg-gradient-to-r from-[#171329] via-[#1C1635] to-[#141821] border border-purple-500/50 rounded-2xl p-3.5 relative overflow-hidden active:scale-99 transition shadow-lg">
+          <div class="flex items-center justify-between mb-3">
+            <span class="px-2 py-0.5 rounded-full bg-white text-[#0B0D12] text-[10px] font-extrabold">ХИТ</span>
+            <span class="text-lg font-extrabold text-purple-300">☄️ 19.80×</span>
+          </div>
+          <div class="flex items-end justify-between">
+            <div>
+              <div class="text-[10px] text-purple-300 font-semibold uppercase">Crash • Полёт кометы</div>
+              <div class="text-base font-extrabold text-white">Игра 1: КОМЕТА</div>
+            </div>
+            <span class="px-3 py-1.5 rounded-xl bg-purple-500/20 border border-purple-400/60 text-[10px] font-extrabold text-purple-200">
+              ИГРАТЬ ▶
+            </span>
+          </div>
+        </button>
+
+        <!-- Блок 3: Баннер Игра 2 PVP -->
+        <button onclick="navigateTo('game-pvp')" class="w-full text-left bg-[#141821] border border-sky-500/40 rounded-2xl p-3.5 active:scale-99 transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="px-2 py-0.5 rounded-full bg-white text-[#0B0D12] text-[10px] font-extrabold">НОВОЕ</span>
+            <span class="text-[10px] text-gray-400 font-semibold">Блок 3 • Баннер</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-base font-extrabold text-white">Игра 2: PVP</div>
+              <div class="text-[11px] text-gray-400">Режим сражений</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="px-2.5 py-1.5 rounded-lg wire-box cyan-border text-[10px] font-bold text-sky-300">[ SOLO ]</span>
+              <span class="text-xs font-extrabold text-amber-400">VS</span>
+              <span class="px-2.5 py-1.5 rounded-lg wire-box gold-border text-[10px] font-bold text-amber-300">[ TEAM ]</span>
+            </div>
+          </div>
+        </button>
+
+        <!-- Блок 4: Горизонтальная лента игр -->
+        <section class="bg-[#141821] border border-[#252D3F] rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-extrabold text-white shrink-0">Блок 4: ИГРЫ</div>
+            <div class="flex-1 overflow-hidden bg-[#0B0D12] border border-[#22293A] rounded-full px-2.5 py-0.5">
+              <div class="animate-marquee text-[10px] text-gray-300 font-medium">
+                <span class="text-rose-400 font-bold mr-1">● LIVE</span> • x1,83 • ШАХТА x0,68 • КОЛПАКИ x2,6 • ПЛИНКО x10 • &nbsp;&nbsp;&nbsp;
+                <span class="text-rose-400 font-bold mr-1">● LIVE</span> • x1,83 • ШАХТА x0,68 • КОЛПАКИ x2,6 • ПЛИНКО x10 •
+              </div>
+            </div>
+            <button onclick="navigateTo('game-plinko')" class="w-6 h-6 rounded-full bg-[#1D2332] border border-[#2E374C] text-xs font-bold text-gray-300 shrink-0">
+              &gt;
+            </button>
+          </div>
+
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button onclick="navigateTo('game-plinko')" class="min-w-[104px] h-20 rounded-xl wire-box cyan-border p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
+              <span class="text-[9px] text-sky-400 font-bold">[ КАРТОЧКА ]</span>
+              <span class="text-xs font-bold text-white">Игра 3: Плинко</span>
+            </button>
+            <button onclick="navigateTo('game-tower')" class="min-w-[104px] h-20 rounded-xl wire-box gold-border p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
+              <span class="text-[9px] text-amber-400 font-bold">[ КАРТОЧКА ]</span>
+              <span class="text-xs font-bold text-white">Игра 4: Башня</span>
+            </button>
+            <button onclick="navigateTo('game-upgrade')" class="min-w-[104px] h-20 rounded-xl wire-box p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
+              <span class="text-[9px] text-emerald-400 font-bold">[ КАРТОЧКА ]</span>
+              <span class="text-xs font-bold text-white">Игра 5: Улучшить</span>
+            </button>
+            <button onclick="navigateTo('game-mine')" class="min-w-[104px] h-20 rounded-xl wire-box p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
+              <span class="text-[9px] text-amber-300 font-bold">[ КАРТОЧКА ]</span>
+              <span class="text-xs font-bold text-white">Игра 6: Шахта</span>
+            </button>
+            <button onclick="showToast('Игра 7: Рулетка (в разработке)')" class="min-w-[104px] h-20 rounded-xl wire-box p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
+              <span class="text-[9px] text-gray-400 font-bold">[ КАРТОЧКА ]</span>
+              <span class="text-xs font-bold text-white">Игра 7: Рулетка</span>
+            </button>
+            <button onclick="showToast('Игра 8: Колпаки (в разработке)')" class="min-w-[104px] h-20 rounded-xl wire-box p-2 flex flex-col justify-between text-left shrink-0 active:scale-95">
+              <span class="text-[9px] text-gray-400 font-bold">[ КАРТОЧКА ]</span>
+              <span class="text-xs font-bold text-white">Игра 8: Колпаки</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Блок 5: Батлы кейсов -->
+        <button onclick="navigateTo('case-battles')" class="w-full text-left bg-[#141821]/90 backdrop-blur-sm border border-purple-500/30 rounded-2xl p-3.5 flex items-center justify-between gap-3 active:scale-99 transition">
+          <div class="space-y-1">
+            <div class="text-[10px] text-purple-300 font-semibold">Блок 5</div>
+            <div class="text-sm font-extrabold text-white">Батлы кейсов</div>
+            <div class="text-[11px] text-gray-400 leading-snug">Чьи призы дороже, тот и забирает всё</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="px-2 py-2.5 rounded-lg wire-box text-[9px] font-bold text-gray-300">[КЕЙС 1]</span>
+            <span class="text-xs font-bold text-purple-400">⚔</span>
+            <span class="px-2 py-2.5 rounded-lg wire-box text-[9px] font-bold text-gray-300">[КЕЙС 2]</span>
+            <span class="text-gray-400 text-xs ml-1">&gt;</span>
+          </div>
+        </button>
+
+        <!-- Блок 6: Раздел Кейсы -->
+        <section class="space-y-2.5 pt-1">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-white">Блок 6: Кейсы</h2>
+            <span class="text-[11px] text-gray-400">Всего: ${filteredCases.length}</span>
+          </div>
+
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            ${filters.map(f => `
+              <button onclick="setCaseFilter('${f}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
+                state.caseFilter === f
+                  ? 'bg-amber-400 text-[#0B0D12]'
+                  : 'bg-[#141821] border border-[#262E40] text-gray-300'
+              }">
+                ${f}
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            ${filteredCases.map(c => `
+              <button onclick='openCase(${JSON.stringify(c)})' class="bg-[#141821] border border-[#283145] hover:border-amber-400/60 rounded-2xl overflow-hidden flex flex-col justify-between text-left relative active:scale-97 transition shadow-md">
+                ${c.badge ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/75 border border-amber-400/40 text-[9px] font-bold text-amber-300 z-10">${c.badge}</span>` : ''}
+                <div class="w-full aspect-square case-art-card relative overflow-hidden">
+                  ${renderCaseCoverArt(c)}
+                </div>
+                <div class="flex items-center justify-between w-full px-2.5 py-2 bg-[#141821] border-t border-[#22293A]">
+                  <span class="text-xs font-bold text-white truncate pr-1">${c.label}</span>
+                  <span class="text-xs font-extrabold text-sky-400 shrink-0 flex items-center gap-1">
+                    ${c.price > 0 ? gemIcon('w-3.5 h-3.5') + ' ' + String(c.price).replace('.', ',') : c.sub}
+                  </span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function setCaseFilter(filter) {
+      state.caseFilter = filter;
+      renderScreen();
+    }
+
+    function openCase(caseObj) {
+      navigateTo('case-detail', caseObj);
+    }
+
+    // -------------------- ЭКРАН 2: ВНУТРИ КЕЙСА --------------------
+    function renderCaseDetail() {
+      const c = state.selectedCase || casesData[0];
+      const items = getItemsForCase(c);
+      const totalCost = c.price * state.caseMultiplier;
+      const canAfford = state.balance >= totalCost;
+
+      return `
+        <div class="flex items-center justify-between">
+          <button onclick="navigateTo('home')" class="w-9 h-9 rounded-xl bg-[#141821] border border-[#262E40] flex items-center justify-center text-sm font-bold text-white active:scale-95">
+            &lt;
+          </button>
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg overflow-hidden border border-amber-400/40 shrink-0">
+              ${renderCaseCoverArt(c)}
+            </div>
+            <div>
+              <div class="text-sm font-extrabold text-white leading-tight">${c.label}</div>
+              <div class="text-[10px] text-gray-400">${c.sub}</div>
+            </div>
+          </div>
+          <button onclick="state.soundEnabled = !state.soundEnabled; showToast('Звук: ' + (state.soundEnabled ? 'ВКЛ' : 'ВЫКЛ'))" class="w-9 h-9 rounded-xl bg-[#141821] border border-[#262E40] flex items-center justify-center text-[10px] font-bold text-gray-300 active:scale-95">
+            [ЗВУК]
+          </button>
+        </div>
+
+        <div class="bg-[#141821] border border-sky-500/30 rounded-2xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">● Live</span>
+            <span class="text-[10px] text-gray-400">Последние открытия</span>
+          </div>
+          <div class="grid grid-cols-6 gap-1.5">
+            ${[1,2,3,4,5,6].map(i => `
+              <div class="aspect-square rounded-lg wire-box cyan-border flex items-center justify-center text-[8px] font-bold text-sky-300 text-center">
+                [Item ${i}]
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex items-center justify-between text-[10px] text-gray-300 bg-[#0B0D12] rounded-lg px-2.5 py-1 border border-[#22293A]">
+            <span>wave • Item 4 (16,18 G)</span>
+            <span class="text-amber-300">ton_holder • Item 1</span>
+          </div>
+        </div>
+
+        <div id="roulette-viewport" class="bg-[#141821] border border-[#283145] rounded-2xl p-3 relative overflow-hidden">
+          <div class="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-sky-400 z-20 shadow-[0_0_12px_#38bdf8]"></div>
+          <div class="text-[9px] text-center text-gray-400 mb-1.5 uppercase tracking-wider">[ ЛЕНТА РУЛЕТКИ ]</div>
+          <div class="overflow-hidden w-full">
+            <div id="case-roulette-track" class="flex gap-2.5 py-1" style="transform: translateX(0px);">
+              ${Array.from({ length: 12 }).map((_, idx) => {
+                const item = items[idx % items.length];
+                return `
+                  <div class="w-[105px] h-[105px] rounded-xl wire-box ${idx === 1 ? 'gold-border' : 'cyan-border'} overflow-hidden relative flex flex-col items-center justify-center shrink-0">
+                    ${renderItemVisual(item, true)}
+                    <span class="absolute bottom-1 px-1.5 py-0.2 rounded bg-black/75 text-[9px] text-sky-400 font-bold">${item.price}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-5 gap-1.5 bg-[#141821] border border-[#262E40] rounded-2xl p-1.5">
+          ${[1, 2, 3, 5, 10].map(m => `
+            <button onclick="setCaseMultiplier(${m})" class="py-2 rounded-xl text-xs font-extrabold transition ${
+              state.caseMultiplier === m
+                ? 'bg-sky-500/20 border border-sky-400 text-sky-300'
+                : 'text-gray-400 hover:text-white'
+            }">
+              ×${m}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="flex justify-center">
+          <button onclick="toggleFastOpen()" class="px-4 py-1.5 rounded-full border text-xs font-bold transition ${
+            state.fastOpen
+              ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+              : 'bg-[#141821] border-[#2B3448] text-gray-300'
+          }">
+            ⚡ Быстрое открытие: ${state.fastOpen ? 'ВКЛ' : 'ВЫКЛ'}
+          </button>
+        </div>
+
+        ${canAfford || c.price === 0 ? `
+          <button id="open-case-btn" onclick="spinCase(${totalCost})" ${state.isSpinning ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-blue-600 text-white font-extrabold text-sm shadow-lg active:scale-98 disabled:opacity-60 flex items-center justify-center gap-1.5">
+            ${state.isSpinning ? 'Крутим рулетку...' : (c.price === 0 ? 'Открыть бесплатно' : 'Открыть за ' + gemIcon('w-4 h-4') + ' ' + formatNum(totalCost))}
+          </button>
+        ` : `
+          <button onclick="openDepositModal()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-blue-600 text-white font-extrabold text-sm shadow-lg active:scale-98 flex items-center justify-center gap-1.5">
+            Пополнить баланс (не хватает ${gemIcon('w-4 h-4')} ${formatNum(totalCost - state.balance)})
+          </button>
+        `}
+
+        <section class="space-y-2.5 pt-2">
+          <h3 class="text-base font-extrabold text-white">Что внутри</h3>
+          <div class="grid grid-cols-4 gap-2">
+            ${items.map(item => `
+              <div class="flex flex-col items-center">
+                <div class="w-full aspect-square rounded-xl wire-box ${
+                  item.tier === 'gold' ? 'gold-border' : item.tier === 'purple' ? 'border-purple-400/50' : 'cyan-border'
+                } overflow-hidden flex flex-col items-center justify-center text-center">
+                  ${renderItemVisual(item, false)}
+                </div>
+                <div class="text-[10px] font-bold text-sky-400 mt-1 flex items-center gap-1">${gemIcon('w-3 h-3')} ${item.price}</div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function setCaseMultiplier(m) {
+      state.caseMultiplier = m;
+      renderScreen();
+    }
+
+    function toggleFastOpen() {
+      state.fastOpen = !state.fastOpen;
+      renderScreen();
+    }
+
+    function spinCase(cost) {
+      if (state.isSpinning) return;
+
+      if (cost > 0) {
+        if (state.balance < cost) {
+          openDepositModal();
+          return;
+        }
+        state.balance = +(state.balance - cost).toFixed(2);
+        updateBalanceUI();
+      }
+
+      const c = state.selectedCase || casesData[0];
+      const items = getItemsForCase(c);
+      const count = state.caseMultiplier || 1;
+      const wonItems = [];
+      for (let i = 0; i < count; i++) {
+        wonItems.push(pickWeightedItem(items));
+      }
+
+      const processRewards = () => {
+        let addedGram = 0;
+        let addedNftCount = 0;
+
+        wonItems.forEach(w => {
+          const isGram = w.type === 'gram' || /gram/i.test(w.name);
+          const myNick = state.incognito ? 'Скрытый' : (state.tgUser.name || 'Вы');
+          pushLiveDrop(myNick, w, c.label);
+
+          if (isGram) {
+            addedGram = +(addedGram + w.priceNum).toFixed(2);
+          } else {
+            addedNftCount++;
+            state.inventory.unshift({
+              name: w.name,
+              price: w.price,
+              caseName: c.label,
+              imgPath: w.imgPath || ''
+            });
+          }
+        });
+
+        if (addedGram > 0) {
+          state.balance = +(state.balance + addedGram).toFixed(2);
+          updateBalanceUI();
+        }
+
+        if (wonItems.length === 1) {
+          const single = wonItems[0];
+          const isGram = single.type === 'gram' || /gram/i.test(single.name);
+          if (isGram) {
+            showToast(`Выпало ${single.price} GRAM — сразу зачислено на баланс!`);
+          } else {
+            showToast(`Выпал NFT: ${single.name} (${single.price} GRAM) — добавлен в Инвентарь!`);
+          }
+        } else {
+          const parts = [];
+          if (addedGram > 0) parts.push(`+${formatNum(addedGram)} GRAM на баланс`);
+          if (addedNftCount > 0) parts.push(`${addedNftCount} NFT в Инвентарь`);
+          showToast(`Открыто ×${wonItems.length}: ${parts.join(' и ')}!`);
+        }
+      };
+
+      const track = document.getElementById('case-roulette-track');
+      const viewport = document.getElementById('roulette-viewport');
+      const openBtn = document.getElementById('open-case-btn');
+
+      if (!track || !viewport) {
+        processRewards();
+        renderScreen();
+        return;
+      }
+
+      state.isSpinning = true;
+      if (openBtn) {
+        openBtn.disabled = true;
+        openBtn.textContent = 'Крутим рулетку...';
+      }
+
+      const mainWinItem = wonItems[0];
+      const totalCards = 40;
+      const winIndex = 33;
+      const reelCards = [];
+
+      for (let i = 0; i < totalCards; i++) {
+        if (i === winIndex) {
+          reelCards.push(mainWinItem);
+        } else {
+          const rndItem = items[Math.floor(Math.random() * items.length)];
+          reelCards.push(rndItem);
+        }
+      }
+
+      track.classList.remove('roulette-track', 'roulette-track-fast');
+      track.style.transition = 'none';
+      track.style.transform = 'translateX(0px)';
+
+      track.innerHTML = reelCards.map((item, idx) => `
+        <div id="reel-card-${idx}" class="w-[105px] h-[105px] rounded-xl wire-box ${
+          item.tier === 'gold' ? 'gold-border' : item.tier === 'purple' ? 'border-purple-400/50' : 'cyan-border'
+        } overflow-hidden relative flex flex-col items-center justify-center shrink-0 transition-all">
+          ${renderItemVisual(item, true)}
+          <span class="absolute bottom-1 px-1.5 py-0.2 rounded bg-black/75 text-[9px] text-sky-400 font-bold">${item.price}</span>
+        </div>
+      `).join('');
+
+      void track.offsetWidth;
+
+      const cardStep = 115;
+      const trackContainerWidth = track.parentElement.clientWidth;
+      const jitter = Math.floor(Math.random() * 52) - 26;
+      const targetOffset = (winIndex * cardStep) + 52.5 - (trackContainerWidth / 2) + jitter;
+
+      const durationMs = state.fastOpen ? 780 : 3450;
+      track.style.transition = '';
+      track.classList.add(state.fastOpen ? 'roulette-track-fast' : 'roulette-track');
+      track.style.transform = `translateX(-${Math.max(0, targetOffset)}px)`;
+
+      clearTimeout(window._spinTimer);
+      window._spinTimer = setTimeout(() => {
+        const winCard = document.getElementById(`reel-card-${winIndex}`);
+        if (winCard) {
+          winCard.classList.add('win-card-highlight');
+        }
+
+        processRewards();
+        state.isSpinning = false;
+
+        if (openBtn) {
+          openBtn.disabled = false;
+          openBtn.innerHTML = c.price === 0
+            ? 'Открыть бесплатно'
+            : 'Открыть за ' + gemIcon('w-4 h-4') + ' ' + formatNum(cost);
+        }
+      }, durationMs);
+    }
+
+    // ==================== ЭКРАН 3: ИГРА 1 КОМЕТА (CASINO CRASH С ПОЛЁТОМ И ВЗРЫВОМ) ====================
+    const cometGame = {
+      phase: 'waiting', // 'waiting' | 'flying' | 'crashed'
+      multiplier: 1.00,
+      crashPoint: 2.45,
+      phaseStartTime: 0,
+      waitDuration: 4500,
+      history: [
+        { val: 19.80, high: true },
+        { val: 1.60, high: false },
+        { val: 9.51, high: true },
+        { val: 1.07, high: false },
+        { val: 4.53, high: true }
+      ],
+      playerBet: null, // { amount, cashedOut, cashoutMult, winAmount }
+      queuedBet: null, // ставка, поставленная во время текущего полёта на следующий раунд
+      liveBets: [],
+      stars: [],
+      trailParticles: [],
+      explosionParticles: [],
+      shockwaves: [],
+      cometX: 48,
+      cometY: 165,
+      cometAngle: -0.45,
+      rafId: null
+    };
+
+    function generateCrashPoint() {
+      // Реалистичное казино-распределение множителей (3% мгновенный краш ~1.00x-1.05x, редкие иксы до 35x)
+      const r = Math.random();
+      if (r < 0.04) return +(1.00 + Math.random() * 0.06).toFixed(2);
+      const raw = 0.96 / (1 - Math.random() * 0.965);
+      return +Math.min(45.00, Math.max(1.08, raw)).toFixed(2);
+    }
+
+    function generateBotCometBets() {
+      const sampleNames = ['gram_miner', 'phoenix', 'notcoin_bro', 'k1ra', 'v1per', 'ton_holder', 'ace_high', 'ShadowRay'];
+      const count = 6 + Math.floor(Math.random() * 3);
+      const list = [];
+      for (let i = 0; i < count; i++) {
+        const nick = sampleNames[i % sampleNames.length];
+        const betVal = +([0.5, 1, 2, 4, 5, 10, 15, 20][Math.floor(Math.random() * 8)]).toFixed(2);
+        const targetMult = +(1.25 + Math.random() * 4.8).toFixed(2);
+        list.push({
+          name: nick,
+          bet: betVal,
+          targetMult,
+          cashedOut: false,
+          cashoutMult: null,
+          isMe: false
+        });
+      }
+      cometGame.liveBets = list;
+    }
+
+    function renderGameComet() {
+      return `
+        <div class="flex items-center justify-between">
+          <div class="text-[10px] font-bold tracking-widest text-purple-300 uppercase">09 / ULTRAVIOLET • CRASH</div>
+          <span class="text-[10px] text-emerald-400 font-bold">● Provably Fair</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white active:scale-95">&lt;</button>
+            <span class="text-lg font-extrabold text-white">КОМЕТА</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="comet-sound-btn" onclick="toggleCometSound()" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+              ${state.soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <button onclick="showToast('Заберите ставку до того, как комета взорвётся!')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-gray-300 active:scale-95">?</button>
+            <div id="comet-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-sky-500/30 text-xs font-bold text-sky-400 flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
+            </div>
+          </div>
+        </div>
+
+        <!-- История последних коэффициентов -->
+        <div id="comet-history-bar" class="grid grid-cols-5 gap-1.5"></div>
+
+        <!-- Игровое окно с Canvas-анимацией полёта и взрыва кометы -->
+        <div id="comet-stage-box" class="h-52 rounded-2xl border border-purple-500/50 bg-[#080911] relative overflow-hidden shadow-[inset_0_0_40px_rgba(139,92,246,0.18)]">
+          <canvas id="comet-canvas" class="w-full h-full block"></canvas>
+
+          <!-- Оверлей обратного отсчёта перед стартом -->
+          <div id="comet-wait-overlay" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none bg-[#080911]/45 backdrop-blur-[1px]">
+            <div class="text-[10px] font-extrabold tracking-widest text-purple-300 mb-2">ЗАПУСК КОМЕТЫ ЧЕРЕЗ</div>
+            <div class="relative w-16 h-16 flex items-center justify-center">
+              <div class="absolute inset-0 rounded-full border-2 border-purple-500/30"></div>
+              <div id="comet-countdown-ring" class="absolute inset-0 rounded-full border-2 border-t-purple-300 border-r-purple-400 border-b-transparent border-l-transparent animate-spin"></div>
+              <span id="comet-countdown-num" class="text-2xl font-extrabold text-white">5</span>
+            </div>
+            <div class="text-[10px] text-gray-400 mt-2">Принимаются ставки на раунд</div>
+          </div>
+
+          <!-- Оверлей текущего множителя / краша -->
+          <div id="comet-mult-overlay" class="hidden absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4">
+            <div id="comet-status-pill" class="px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-[9px] font-extrabold tracking-widest text-purple-200 uppercase mb-1">
+              ПОЛЁТ КОМЕТЫ
+            </div>
+            <div id="comet-mult-text" class="text-4xl font-black tracking-tight text-white drop-shadow-[0_0_22px_rgba(168,85,247,0.85)]">
+              1.00×
+            </div>
+            <div id="comet-live-win-badge" class="hidden mt-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-xs font-extrabold text-emerald-300">
+              +0,00 GRAM
+            </div>
+          </div>
+        </div>
+
+        <!-- Панель управления ставкой -->
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-gray-300">СТАВКА</span>
+            <div class="flex items-center gap-1.5">
+              <button onclick="setCometQuickBet(0.5)" class="px-2 h-8 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">½</button>
+              <button onclick="changeCometBet(-0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">-</button>
+              <div class="px-2.5 py-1.5 rounded-lg bg-[#0B0D12] border border-[#262E40] text-xs font-extrabold text-white min-w-[76px] text-center flex items-center justify-center gap-1">
+                ${gemIcon('w-3.5 h-3.5')} <span id="comet-bet-display">${formatNum(state.cometBet)}</span>
+              </div>
+              <button onclick="changeCometBet(0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">+</button>
+              <button onclick="setCometQuickBet(2)" class="px-2 h-8 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">×2</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1.5 border-t border-[#22293A]">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold text-gray-400">АВТОВЫВОД</span>
+              <button id="comet-autocashout-btn" onclick="toggleCometCashout()" class="px-2.5 py-1 rounded-full bg-[#0B0D12] border border-purple-400/50 text-xs font-bold text-white active:scale-95">
+                ${state.cometAutoCashout} ▾
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold text-gray-400">АВТОСТАВКА</span>
+              <button id="comet-autobet-btn" onclick="toggleCometAutoBet()" class="w-10 h-5 rounded-full p-0.5 transition ${state.cometAutoBet ? 'bg-purple-500' : 'bg-[#262E40]'}">
+                <div id="comet-autobet-dot" class="w-4 h-4 rounded-full bg-white transition transform ${state.cometAutoBet ? 'translate-x-5' : 'translate-x-0'}"></div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Главная кнопка действия (Ставка / Забрать / Отменить) -->
+        <button id="comet-action-btn" onclick="handleCometAction()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-purple-300 to-indigo-400 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition">
+          СДЕЛАТЬ СТАВКУ
+        </button>
+
+        <!-- Живой список ставок игроков в текущем раунде -->
+        <div class="space-y-1.5 pt-1">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-extrabold text-white">СТАВКИ <span id="comet-bets-count" class="text-gray-400 ml-1">0</span></div>
+            <div id="comet-total-bank" class="text-[11px] text-purple-300 font-bold"></div>
+          </div>
+          <div id="comet-bets-list" class="space-y-1.5"></div>
+        </div>
+      `;
+    }
+
+    function toggleCometSound() {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById('comet-sound-btn');
+      if (btn) btn.textContent = state.soundEnabled ? '🔊' : '🔇';
+      showToast('Звук: ' + (state.soundEnabled ? 'ВКЛ' : 'ВЫКЛ'));
+    }
+
+    function changeCometBet(delta) {
+      state.cometBet = Math.max(0.1, +(state.cometBet + delta).toFixed(2));
+      const el = document.getElementById('comet-bet-display');
+      if (el) el.textContent = formatNum(state.cometBet);
+      updateCometActionButton();
+    }
+
+    function setCometQuickBet(mult) {
+      state.cometBet = Math.max(0.1, +(state.cometBet * mult).toFixed(2));
+      const el = document.getElementById('comet-bet-display');
+      if (el) el.textContent = formatNum(state.cometBet);
+      updateCometActionButton();
+    }
+
+    function toggleCometCashout() {
+      const opts = ['ВЫКЛ', '1.50×', '2.00×', '3.00×', '5.00×'];
+      const next = opts[(opts.indexOf(state.cometAutoCashout) + 1) % opts.length];
+      state.cometAutoCashout = next;
+      const btn = document.getElementById('comet-autocashout-btn');
+      if (btn) btn.textContent = `${next} ▾`;
+    }
+
+    function toggleCometAutoBet() {
+      state.cometAutoBet = !state.cometAutoBet;
+      const btn = document.getElementById('comet-autobet-btn');
+      const dot = document.getElementById('comet-autobet-dot');
+      if (btn) btn.className = `w-10 h-5 rounded-full p-0.5 transition ${state.cometAutoBet ? 'bg-purple-500' : 'bg-[#262E40]'}`;
+      if (dot) dot.className = `w-4 h-4 rounded-full bg-white transition transform ${state.cometAutoBet ? 'translate-x-5' : 'translate-x-0'}`;
+    }
+
+    function updateCometHistoryUI() {
+      const bar = document.getElementById('comet-history-bar');
+      if (!bar) return;
+      bar.innerHTML = cometGame.history.slice(0, 5).map((h, idx) => `
+        <div class="py-1.5 rounded-full text-center text-[11px] font-extrabold transition ${
+          idx === 0
+            ? (h.high ? 'bg-purple-200 text-[#0B0D12] shadow-[0_0_12px_rgba(216,180,254,0.5)]' : 'bg-rose-500/25 border border-rose-400 text-rose-200')
+            : (h.high ? 'bg-purple-950/60 border border-purple-500/40 text-purple-200' : 'bg-[#161926] border border-[#2A3147] text-gray-300')
+        }">
+          ${h.val.toFixed(2)}×
+        </div>
+      `).join('');
+    }
+
+    function updateCometBetsListUI() {
+      const listEl = document.getElementById('comet-bets-list');
+      const countEl = document.getElementById('comet-bets-count');
+      const bankEl = document.getElementById('comet-total-bank');
+      if (!listEl) return;
+
+      const allBets = [];
+      if (cometGame.playerBet) {
+        allBets.push({
+          name: state.incognito ? 'Вы (Скрытый)' : `${state.tgUser.name} (Вы)`,
+          bet: cometGame.playerBet.amount,
+          cashedOut: cometGame.playerBet.cashedOut,
+          cashoutMult: cometGame.playerBet.cashoutMult,
+          isMe: true
+        });
+      }
+      allBets.push(...cometGame.liveBets);
+
+      if (countEl) countEl.textContent = allBets.length;
+      const totalBank = allBets.reduce((s, b) => s + b.bet, 0);
+      if (bankEl) bankEl.textContent = `Банк: ${formatNum(totalBank)} GRAM`;
+
+      listEl.innerHTML = allBets.map(b => {
+        const winVal = b.cashedOut ? +(b.bet * b.cashoutMult).toFixed(2) : 0;
+        return `
+          <div class="flex items-center justify-between rounded-xl px-3 py-2 text-xs transition ${
+            b.cashedOut
+              ? 'bg-emerald-950/45 border border-emerald-500/45'
+              : b.isMe
+              ? 'bg-purple-950/40 border border-purple-400/50'
+              : 'bg-[#141821] border border-[#22293A]'
+          }">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-5 h-5 rounded-full ${b.isMe ? 'bg-amber-400/20 border border-amber-400' : 'wire-box'} shrink-0 flex items-center justify-center text-[8px] font-bold text-amber-300">
+                ${b.isMe ? '★' : ''}
+              </span>
+              <span class="font-semibold ${b.isMe ? 'text-amber-200' : 'text-gray-200'} truncate">${b.name}</span>
+              <span class="text-sky-400 font-bold flex items-center gap-1 shrink-0">${gemIcon('w-3 h-3')} ${formatNum(b.bet)}</span>
+            </div>
+            ${b.cashedOut ? `
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-extrabold text-[10px]">${b.cashoutMult.toFixed(2)}×</span>
+                <span class="text-emerald-400 font-extrabold">+${formatNum(winVal)}</span>
+              </div>
+            ` : `
+              <span class="text-gray-500 font-bold shrink-0">${cometGame.phase === 'crashed' ? '💥' : '—'}</span>
+            `}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateCometActionButton() {
+      const btn = document.getElementById('comet-action-btn');
+      if (!btn) return;
+
+      if (cometGame.phase === 'waiting') {
+        if (cometGame.playerBet) {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-rose-500/20 border border-rose-400 text-rose-200 font-extrabold text-sm active:scale-98 transition';
+          btn.textContent = `ОТМЕНИТЬ СТАВКУ (${formatNum(cometGame.playerBet.amount)} GRAM)`;
+        } else {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-purple-300 to-indigo-400 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition';
+          btn.textContent = `СДЕЛАТЬ СТАВКУ (${formatNum(state.cometBet)} GRAM)`;
+        }
+      } else if (cometGame.phase === 'flying') {
+        if (cometGame.playerBet && !cometGame.playerBet.cashedOut) {
+          const currentWin = +(cometGame.playerBet.amount * cometGame.multiplier).toFixed(2);
+          btn.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-green-500 text-[#0B0D12] font-black text-sm shadow-[0_0_24px_rgba(52,211,153,0.55)] active:scale-98 transition';
+          btn.textContent = `ЗАБРАТЬ ${formatNum(currentWin)} GRAM (${cometGame.multiplier.toFixed(2)}×)`;
+        } else if (cometGame.queuedBet) {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-amber-500/20 border border-amber-400 text-amber-200 font-extrabold text-sm active:scale-98 transition';
+          btn.textContent = `СТАВКА НА СЛЕД. РАУНД: ${formatNum(cometGame.queuedBet)} GRAM (ОТМЕНА)`;
+        } else {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-[#1C2232] border border-purple-400/50 text-purple-200 font-extrabold text-sm active:scale-98 transition';
+          btn.textContent = `ПОСТАВИТЬ НА СЛЕДУЮЩИЙ РАУНД (${formatNum(state.cometBet)} GRAM)`;
+        }
+      } else {
+        // crashed
+        if (cometGame.queuedBet) {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-amber-500/20 border border-amber-400 text-amber-200 font-extrabold text-sm active:scale-98 transition';
+          btn.textContent = `СТАВКА ПРИНЯТА: ${formatNum(cometGame.queuedBet)} GRAM`;
+        } else {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-purple-300 to-indigo-400 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition';
+          btn.textContent = `СТАВКА НА СЛЕД. РАУНД (${formatNum(state.cometBet)} GRAM)`;
+        }
+      }
+    }
+
+    function placeCometBetNow(amount) {
+      if (state.balance < amount) {
+        openDepositModal();
+        return false;
+      }
+      state.balance = +(state.balance - amount).toFixed(2);
+      updateBalanceUI();
+      cometGame.playerBet = {
+        amount,
+        cashedOut: false,
+        cashoutMult: null,
+        winAmount: 0
+      };
+      updateCometBetsListUI();
+      updateCometActionButton();
+      return true;
+    }
+
+    function cashoutCometPlayer() {
+      if (cometGame.phase !== 'flying' || !cometGame.playerBet || cometGame.playerBet.cashedOut) return;
+      const mult = cometGame.multiplier;
+      const winAmount = +(cometGame.playerBet.amount * mult).toFixed(2);
+      cometGame.playerBet.cashedOut = true;
+      cometGame.playerBet.cashoutMult = mult;
+      cometGame.playerBet.winAmount = winAmount;
+
+      state.balance = +(state.balance + winAmount).toFixed(2);
+      updateBalanceUI();
+      playCometSound('cashout');
+      showToast(`Успешный вывод на ${mult.toFixed(2)}×! Выигрыш: +${formatNum(winAmount)} GRAM`);
+
+      const winBadge = document.getElementById('comet-live-win-badge');
+      if (winBadge) {
+        winBadge.textContent = `ВЫВЕДЕНО: +${formatNum(winAmount)} GRAM (${mult.toFixed(2)}×)`;
+        winBadge.classList.remove('hidden');
+      }
+      updateCometBetsListUI();
+      updateCometActionButton();
+    }
+
+    function handleCometAction() {
+      if (cometGame.phase === 'waiting') {
+        if (cometGame.playerBet) {
+          // Отмена ставки до старта
+          state.balance = +(state.balance + cometGame.playerBet.amount).toFixed(2);
+          cometGame.playerBet = null;
+          updateBalanceUI();
+          showToast('Ставка отменена');
+          updateCometBetsListUI();
+          updateCometActionButton();
+        } else {
+          if (placeCometBetNow(state.cometBet)) {
+            showToast(`Ставка ${formatNum(state.cometBet)} GRAM принята!`);
+          }
+        }
+      } else if (cometGame.phase === 'flying') {
+        if (cometGame.playerBet && !cometGame.playerBet.cashedOut) {
+          cashoutCometPlayer();
+        } else if (cometGame.queuedBet) {
+          state.balance = +(state.balance + cometGame.queuedBet).toFixed(2);
+          cometGame.queuedBet = null;
+          updateBalanceUI();
+          showToast('Отложена ставка отменена');
+          updateCometActionButton();
+        } else {
+          if (state.balance < state.cometBet) {
+            openDepositModal();
+            return;
+          }
+          state.balance = +(state.balance - state.cometBet).toFixed(2);
+          cometGame.queuedBet = state.cometBet;
+          updateBalanceUI();
+          showToast(`Ставка ${formatNum(state.cometBet)} GRAM поставлена на следующий раунд`);
+          updateCometActionButton();
+        }
+      } else {
+        if (cometGame.queuedBet) {
+          state.balance = +(state.balance + cometGame.queuedBet).toFixed(2);
+          cometGame.queuedBet = null;
+          updateBalanceUI();
+          showToast('Ставка отменена');
+          updateCometActionButton();
+        } else {
+          if (state.balance < state.cometBet) {
+            openDepositModal();
+            return;
+          }
+          state.balance = +(state.balance - state.cometBet).toFixed(2);
+          cometGame.queuedBet = state.cometBet;
+          updateBalanceUI();
+          showToast(`Ставка ${formatNum(state.cometBet)} GRAM принята на следующий раунд`);
+          updateCometActionButton();
+        }
+      }
+    }
+
+    function startCometWaitingPhase() {
+      cometGame.phase = 'waiting';
+      cometGame.multiplier = 1.00;
+      cometGame.phaseStartTime = performance.now();
+      cometGame.trailParticles = [];
+      cometGame.explosionParticles = [];
+      cometGame.shockwaves = [];
+      cometGame.playerBet = null;
+
+      generateBotCometBets();
+
+      // Если была отложенная ставка или включена автоставка
+      if (cometGame.queuedBet) {
+        cometGame.playerBet = {
+          amount: cometGame.queuedBet,
+          cashedOut: false,
+          cashoutMult: null,
+          winAmount: 0
+        };
+        cometGame.queuedBet = null;
+      } else if (state.cometAutoBet && state.balance >= state.cometBet) {
+        placeCometBetNow(state.cometBet);
+      }
+
+      const waitOverlay = document.getElementById('comet-wait-overlay');
+      const multOverlay = document.getElementById('comet-mult-overlay');
+      const winBadge = document.getElementById('comet-live-win-badge');
+      const stageBox = document.getElementById('comet-stage-box');
+
+      if (waitOverlay) waitOverlay.classList.remove('hidden');
+      if (multOverlay) multOverlay.classList.add('hidden');
+      if (winBadge) winBadge.classList.add('hidden');
+      if (stageBox) stageBox.classList.remove('crash-shake');
+
+      updateCometBetsListUI();
+      updateCometActionButton();
+    }
+
+    function startCometFlyingPhase() {
+      cometGame.phase = 'flying';
+      cometGame.multiplier = 1.00;
+      cometGame.crashPoint = generateCrashPoint();
+      cometGame.phaseStartTime = performance.now();
+      cometGame.trailParticles = [];
+
+      playCometSound('launch');
+
+      const waitOverlay = document.getElementById('comet-wait-overlay');
+      const multOverlay = document.getElementById('comet-mult-overlay');
+      const statusPill = document.getElementById('comet-status-pill');
+      const multText = document.getElementById('comet-mult-text');
+
+      if (waitOverlay) waitOverlay.classList.add('hidden');
+      if (multOverlay) multOverlay.classList.remove('hidden');
+      if (statusPill) {
+        statusPill.textContent = 'ПОЛЁТ КОМЕТЫ';
+        statusPill.className = 'px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-[9px] font-extrabold tracking-widest text-purple-200 uppercase mb-1';
+      }
+      if (multText) {
+        multText.className = 'text-4xl font-black tracking-tight text-white drop-shadow-[0_0_22px_rgba(168,85,247,0.85)]';
+        multText.textContent = '1.00×';
+      }
+      updateCometActionButton();
+    }
+
+    function triggerCometCrashPhase() {
+      cometGame.phase = 'crashed';
+      cometGame.multiplier = cometGame.crashPoint;
+      cometGame.phaseStartTime = performance.now();
+
+      playCometSound('crash');
+
+      // Добавляем в историю раундов
+      cometGame.history.unshift({
+        val: cometGame.crashPoint,
+        high: cometGame.crashPoint >= 2.0
+      });
+      if (cometGame.history.length > 8) cometGame.history.pop();
+      updateCometHistoryUI();
+
+      // Эффект тряски контейнера
+      const stageBox = document.getElementById('comet-stage-box');
+      if (stageBox) {
+        stageBox.classList.remove('crash-shake');
+        void stageBox.offsetWidth;
+        stageBox.classList.add('crash-shake');
+      }
+
+      // Обновляем UI множителя на красный КРАШ
+      const statusPill = document.getElementById('comet-status-pill');
+      const multText = document.getElementById('comet-mult-text');
+      if (statusPill) {
+        statusPill.textContent = '💥 КОМЕТА РАЗБИЛАСЬ';
+        statusPill.className = 'px-2.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/60 text-[9px] font-extrabold tracking-widest text-rose-200 uppercase mb-1';
+      }
+      if (multText) {
+        multText.className = 'text-4xl font-black tracking-tight text-rose-400 drop-shadow-[0_0_25px_rgba(244,63,94,0.95)]';
+        multText.textContent = `${cometGame.crashPoint.toFixed(2)}×`;
+      }
+
+      // Создаём взрыв осколков и ударные волны в текущей точке кометы
+      const cx = cometGame.cometX;
+      const cy = cometGame.cometY;
+      cometGame.shockwaves.push({ x: cx, y: cy, radius: 6, maxRadius: 135, alpha: 1.0, color: '#fb7185' });
+      cometGame.shockwaves.push({ x: cx, y: cy, radius: 2, maxRadius: 85, alpha: 0.95, color: '#fde047' });
+
+      const shardColors = ['#ffffff', '#fde047', '#fb923c', '#f43f5e', '#c084fc', '#38bdf8'];
+      for (let i = 0; i < 68; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1.4 + Math.random() * 6.8;
+        cometGame.explosionParticles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 2 + Math.random() * 5.5,
+          alpha: 1,
+          decay: 0.015 + Math.random() * 0.022,
+          color: shardColors[Math.floor(Math.random() * shardColors.length)],
+          isShard: i % 3 === 0,
+          rot: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 0.25
+        });
+      }
+
+      updateCometBetsListUI();
+      updateCometActionButton();
+    }
+
+    function initCometEngine() {
+      stopCometEngine();
+      const canvas = document.getElementById('comet-canvas');
+      if (!canvas) return;
+
+      // Инициализируем звёзды фона
+      cometGame.stars = Array.from({ length: 45 }, () => ({
+        x: Math.random() * 400,
+        y: Math.random() * 220,
+        r: 0.6 + Math.random() * 1.5,
+        speed: 0.2 + Math.random() * 0.7,
+        alpha: 0.25 + Math.random() * 0.7
+      }));
+
+      updateCometHistoryUI();
+      startCometWaitingPhase();
+
+      const renderLoop = (now) => {
+        if (state.screen !== 'game-comet') {
+          stopCometEngine();
+          return;
+        }
+        const cvs = document.getElementById('comet-canvas');
+        if (!cvs) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const targetW = Math.floor(rect.width * dpr);
+          const targetH = Math.floor(rect.height * dpr);
+          if (cvs.width !== targetW || cvs.height !== targetH) {
+            cvs.width = targetW;
+            cvs.height = targetH;
+          }
+        }
+
+        const ctx = cvs.getContext('2d');
+        const W = cvs.width / dpr;
+        const H = cvs.height / dpr;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Фон ночного космоса с радиальным свечением
+        const bgGrad = ctx.createRadialGradient(W * 0.72, H * 0.28, 12, W * 0.5, H * 0.5, W * 0.85);
+        if (cometGame.phase === 'crashed') {
+          bgGrad.addColorStop(0, '#361124');
+          bgGrad.addColorStop(0.55, '#130b1c');
+          bgGrad.addColorStop(1, '#07080f');
+        } else {
+          bgGrad.addColorStop(0, '#231747');
+          bgGrad.addColorStop(0.55, '#0f0e22');
+          bgGrad.addColorStop(1, '#07080f');
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Сетка координат (как в казино crash-играх)
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+        ctx.lineWidth = 1;
+        const gridStep = 34;
+        const scrollShift = cometGame.phase === 'flying' ? ((now - cometGame.phaseStartTime) * 0.03) % gridStep : 0;
+        for (let gx = -scrollShift; gx < W; gx += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, H);
+          ctx.stroke();
+        }
+        for (let gy = H - gridStep; gy > 0; gy -= gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(W, gy);
+          ctx.stroke();
+        }
+
+        // Движущиеся звёзды (параллакс ускоряется во время полёта)
+        const speedMult = cometGame.phase === 'flying' ? 2.6 : 0.4;
+        cometGame.stars.forEach(s => {
+          s.x -= s.speed * speedMult;
+          if (cometGame.phase === 'flying') s.y += s.speed * 0.65;
+          if (s.x < 0) s.x = W;
+          if (s.y > H) s.y = 0;
+
+          ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Логика фаз раунда
+        const elapsed = now - cometGame.phaseStartTime;
+
+        if (cometGame.phase === 'waiting') {
+          const leftMs = Math.max(0, cometGame.waitDuration - elapsed);
+          const secLeft = Math.ceil(leftMs / 1000);
+          const numEl = document.getElementById('comet-countdown-num');
+          if (numEl && numEl.textContent !== String(secLeft)) {
+            numEl.textContent = secLeft;
+          }
+          // Пульсирующая комета на стартовой площадке внизу слева
+          const pulse = Math.sin(now * 0.008) * 3;
+          drawCometBody(ctx, 42, H - 34 + pulse, -0.45, 1.0, now);
+
+          if (leftMs <= 0) {
+            startCometFlyingPhase();
+          }
+        } else if (cometGame.phase === 'flying') {
+          // Экспоненциальный рост коэффициента со временем
+          const tSec = elapsed / 1000;
+          const nextMult = +(Math.pow(Math.E, 0.135 * tSec)).toFixed(2);
+          cometGame.multiplier = Math.max(1.00, nextMult);
+
+          // Проверка автовывода игрока
+          if (
+            cometGame.playerBet &&
+            !cometGame.playerBet.cashedOut &&
+            state.cometAutoCashout !== 'ВЫКЛ'
+          ) {
+            const target = parseFloat(state.cometAutoCashout);
+            if (!isNaN(target) && cometGame.multiplier >= target) {
+              cashoutCometPlayer();
+            }
+          }
+
+          // Автовывод ботов по их целям
+          let botsChanged = false;
+          cometGame.liveBets.forEach(b => {
+            if (!b.cashedOut && cometGame.multiplier >= b.targetMult) {
+              b.cashedOut = true;
+              b.cashoutMult = b.targetMult;
+              botsChanged = true;
+            }
+          });
+          if (botsChanged) updateCometBetsListUI();
+
+          // Обновление текста множителя и кнопки забора
+          const multText = document.getElementById('comet-mult-text');
+          if (multText) {
+            multText.textContent = `${cometGame.multiplier.toFixed(2)}×`;
+            if (cometGame.multiplier >= 5) {
+              multText.className = 'text-4xl font-black tracking-tight text-amber-300 drop-shadow-[0_0_24px_rgba(251,191,36,0.9)]';
+            } else if (cometGame.multiplier >= 2) {
+              multText.className = 'text-4xl font-black tracking-tight text-sky-300 drop-shadow-[0_0_22px_rgba(56,189,248,0.85)]';
+            }
+          }
+          if (cometGame.playerBet && !cometGame.playerBet.cashedOut) {
+            updateCometActionButton();
+          }
+
+          // Вычисление координат параболической траектории кометы
+          const progress = Math.min(1, tSec / 7.5);
+          const easeX = 1 - Math.pow(1 - progress, 1.55);
+          const easeY = Math.pow(progress, 1.35);
+
+          const startX = 36;
+          const startY = H - 30;
+          const maxX = W - 64;
+          const maxY = 42;
+
+          // Лёгкое живое парение в верхней точке при высоких иксах
+          const hoverX = progress >= 0.98 ? Math.sin(now * 0.004) * 6 : 0;
+          const hoverY = progress >= 0.98 ? Math.cos(now * 0.005) * 5 : 0;
+
+          const curX = startX + (maxX - startX) * easeX + hoverX;
+          const curY = startY - (startY - maxY) * easeY + hoverY;
+          cometGame.cometX = curX;
+          cometGame.cometY = curY;
+
+          // Отрисовка светящейся параболы траектории и градиентной заливки под ней
+          drawFlightTrajectory(ctx, startX, startY, curX, curY, H);
+
+          // Генерация частиц плазменного шлейфа
+          for (let p = 0; p < 3; p++) {
+            cometGame.trailParticles.push({
+              x: curX - 8 + (Math.random() - 0.5) * 8,
+              y: curY + 5 + (Math.random() - 0.5) * 8,
+              vx: -1.8 - Math.random() * 2.2,
+              vy: 0.9 + Math.random() * 1.6,
+              r: 2 + Math.random() * 4.5,
+              alpha: 0.95,
+              color: p === 0 ? '#fef08a' : p === 1 ? '#c084fc' : '#38bdf8'
+            });
+          }
+
+          updateAndDrawTrail(ctx);
+          drawCometBody(ctx, curX, curY, -0.52, Math.min(1.3, 1 + tSec * 0.03), now);
+
+          // Проверка достижения точки взрыва
+          if (cometGame.multiplier >= cometGame.crashPoint) {
+            triggerCometCrashPhase();
+          }
+        } else if (cometGame.phase === 'crashed') {
+          // Отрисовка угасающего следа, ударных волн и разлетающихся осколков кометы
+          updateAndDrawTrail(ctx);
+          updateAndDrawExplosion(ctx);
+
+          // Через 3.2 секунды запускаем следующий раунд
+          if (elapsed >= 3200) {
+            startCometWaitingPhase();
+          }
+        }
+
+        ctx.restore();
+        cometGame.rafId = requestAnimationFrame(renderLoop);
+      };
+
+      cometGame.rafId = requestAnimationFrame(renderLoop);
+    }
+
+    function drawFlightTrajectory(ctx, sx, sy, cx, cy, H) {
+      const cpX = sx + (cx - sx) * 0.58;
+      const cpY = sy - (sy - cy) * 0.14;
+
+      // Полупрозрачный градиент под кривой
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(cpX, cpY, cx, cy);
+      ctx.lineTo(cx, H);
+      ctx.lineTo(sx, H);
+      ctx.closePath();
+
+      const areaGrad = ctx.createLinearGradient(0, cy, 0, H);
+      areaGrad.addColorStop(0, 'rgba(168, 85, 247, 0.32)');
+      areaGrad.addColorStop(1, 'rgba(168, 85, 247, 0.0)');
+      ctx.fillStyle = areaGrad;
+      ctx.fill();
+
+      // Светящаяся линия траектории
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(cpX, cpY, cx, cy);
+      const lineGrad = ctx.createLinearGradient(sx, sy, cx, cy);
+      lineGrad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+      lineGrad.addColorStop(0.6, '#c084fc');
+      lineGrad.addColorStop(1, '#fef08a');
+
+      ctx.strokeStyle = lineGrad;
+      ctx.lineWidth = 3.5;
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 14;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function updateAndDrawTrail(ctx) {
+      for (let i = cometGame.trailParticles.length - 1; i >= 0; i--) {
+        const pt = cometGame.trailParticles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.r *= 0.95;
+        pt.alpha -= 0.032;
+        if (pt.alpha <= 0.02 || pt.r <= 0.3) {
+          cometGame.trailParticles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = pt.alpha;
+        ctx.fillStyle = pt.color;
+        ctx.shadowColor = pt.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawCometBody(ctx, x, y, angle, scale, now) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+
+      // Внешнее ореольное свечение
+      const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 34);
+      aura.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+      aura.addColorStop(0.35, 'rgba(192, 132, 252, 0.65)');
+      aura.addColorStop(0.7, 'rgba(56, 189, 248, 0.25)');
+      aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Огненный реактивный конус хвоста
+      const flicker = Math.sin(now * 0.04) * 5;
+      const tailGrad = ctx.createLinearGradient(-44 - flicker, 0, 6, 0);
+      tailGrad.addColorStop(0, 'rgba(168, 85, 247, 0)');
+      tailGrad.addColorStop(0.5, 'rgba(236, 72, 153, 0.75)');
+      tailGrad.addColorStop(1, '#fef08a');
+
+      ctx.fillStyle = tailGrad;
+      ctx.beginPath();
+      ctx.moveTo(4, -9);
+      ctx.lineTo(-44 - flicker, 0);
+      ctx.lineTo(4, 9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Раскалённое ядро кометы с кратерами
+      const coreGrad = ctx.createRadialGradient(3, -3, 2, 0, 0, 13);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.45, '#fde047');
+      coreGrad.addColorStop(0.85, '#f97316');
+      coreGrad.addColorStop(1, '#9333ea');
+
+      ctx.fillStyle = coreGrad;
+      ctx.shadowColor = '#fde047';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Блик на ядре
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.arc(4, -4, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function updateAndDrawExplosion(ctx) {
+      // Ударные волны
+      for (let i = cometGame.shockwaves.length - 1; i >= 0; i--) {
+        const sw = cometGame.shockwaves[i];
+        sw.radius += 4.6;
+        sw.alpha -= 0.032;
+        if (sw.alpha <= 0 || sw.radius >= sw.maxRadius) {
+          cometGame.shockwaves.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = sw.alpha;
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Осколки и искры взрыва
+      for (let i = cometGame.explosionParticles.length - 1; i >= 0; i--) {
+        const ep = cometGame.explosionParticles[i];
+        ep.x += ep.vx;
+        ep.y += ep.vy;
+        ep.vy += 0.08; // лёгкая гравитация осколков
+        ep.vx *= 0.97;
+        ep.rot += ep.rotSpeed;
+        ep.alpha -= ep.decay;
+
+        if (ep.alpha <= 0.02) {
+          cometGame.explosionParticles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = ep.alpha;
+        ctx.translate(ep.x, ep.y);
+        ctx.rotate(ep.rot);
+        ctx.fillStyle = ep.color;
+        ctx.shadowColor = ep.color;
+        ctx.shadowBlur = 10;
+
+        if (ep.isShard) {
+          // Угловатый осколок кометы
+          ctx.beginPath();
+          ctx.moveTo(-ep.size, -ep.size * 0.6);
+          ctx.lineTo(ep.size * 1.1, 0);
+          ctx.lineTo(-ep.size * 0.4, ep.size);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, ep.size * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function stopCometEngine() {
+      if (cometGame.rafId) {
+        cancelAnimationFrame(cometGame.rafId);
+        cometGame.rafId = null;
+      }
+    }
+
+    // -------------------- ЭКРАН 4: ИГРА 2 PVP --------------------
+    function renderGamePvp() {
+      return `
+        <div class="flex items-center justify-between">
+          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
+          <div class="text-sm font-extrabold text-white">Игра 2: PVP Сражения</div>
+          <span class="w-8"></span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-[#141821] border border-sky-500/40 rounded-2xl p-3 space-y-2 text-center">
+            <div class="h-24 rounded-xl wire-box cyan-border flex items-center justify-center text-xs font-extrabold text-sky-300">[ АРЕНА SOLO ]</div>
+            <div class="text-sm font-extrabold text-white">SOLO 1×1</div>
+            <div class="text-[11px] text-gray-400 flex items-center justify-center gap-1">Банк: ${gemIcon('w-3 h-3')} 12,40</div>
+            <button onclick="placeGenericBet(0.2, 'PVP SOLO')" class="w-full py-2 rounded-xl bg-sky-500/20 border border-sky-400 text-sky-300 text-xs font-bold">Войти SOLO</button>
+          </div>
+          <div class="bg-[#141821] border border-amber-500/40 rounded-2xl p-3 space-y-2 text-center">
+            <div class="h-24 rounded-xl wire-box gold-border flex items-center justify-center text-xs font-extrabold text-amber-300">[ АРЕНА TEAM ]</div>
+            <div class="text-sm font-extrabold text-white">TEAM 2×2</div>
+            <div class="text-[11px] text-gray-400 flex items-center justify-center gap-1">Банк: ${gemIcon('w-3 h-3')} 48,00</div>
+            <button onclick="placeGenericBet(0.2, 'PVP TEAM')" class="w-full py-2 rounded-xl bg-amber-500/20 border border-amber-400 text-amber-300 text-xs font-bold">Войти TEAM</button>
+          </div>
+        </div>
+
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-bold text-white">Активные дуэли</div>
+          ${[1, 2, 3].map(i => `
+            <div class="flex items-center justify-between bg-[#0B0D12] border border-[#22293A] rounded-xl p-2.5 text-xs">
+              <span>Комната #${100 + i} • 1/2 игроков</span>
+              <button onclick="placeGenericBet(0.15, 'PVP Дуэль')" class="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-bold">Присоединиться</button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------- ЭКРАН 5: ИГРА 3 PLINKO --------------------
+    function renderGamePlinko() {
+      const mults = ['×30', '×10', '×3,6', '×1,82', '×1', '×0,5', '×0,3', '×0,5', '×1', '×1,82', '×3,6', '×10', '×30'];
+      return `
+        <div class="flex items-center justify-between">
+          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
+          <div class="text-center">
+            <div class="text-[9px] text-sky-400 font-bold tracking-widest">CRAZY DROP</div>
+            <div class="text-base font-extrabold text-white">PLINKO</div>
+          </div>
+          <button onclick="showToast('Звук')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[9px] font-bold text-gray-300">[ЗВ]</button>
+        </div>
+
+        <div class="bg-[#141821] border border-sky-400/40 rounded-2xl p-3 space-y-2.5">
+          <div class="h-44 rounded-xl wire-box cyan-border flex flex-col items-center justify-center text-center p-2">
+            <div class="text-xs font-bold text-sky-300">[ ПИРАМИДА ПИНЫ PLINKO ]</div>
+            <div class="text-[10px] text-gray-400 mt-1">12 рядов • Симуляция падения шарика</div>
+          </div>
+          <div class="grid grid-cols-13 gap-0.5 overflow-x-auto no-scrollbar">
+            <div class="flex gap-1 justify-between">
+              ${mults.map((m, idx) => `
+                <span class="px-1 py-1 rounded text-[8px] font-extrabold text-center flex-1 ${
+                  idx < 2 || idx > 10 ? 'bg-amber-400 text-[#0B0D12]' :
+                  idx === 2 || idx === 10 ? 'bg-pink-500 text-white' :
+                  'bg-sky-900/70 text-sky-200'
+                }">${m}</span>
+              `).join('')}
+            </div>
+          </div>
+          <div class="text-center py-1 rounded-full bg-[#0B0D12] border border-[#262E40] text-[10px] font-bold text-gray-300">
+            ВВЕДИТЕ СУММУ СТАВКИ
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          ${['Лёгкая', 'Средняя', 'Сложная'].map(d => `
+            <button onclick="state.plinkoDiff='${d}'; renderScreen()" class="py-2 rounded-xl text-xs font-bold transition ${
+              state.plinkoDiff === d
+                ? 'bg-sky-500/20 border border-sky-400 text-sky-300'
+                : 'bg-[#141821] border border-[#262E40] text-gray-400'
+            }">${d}</button>
+          `).join('')}
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <div class="flex-1 flex items-center justify-between bg-[#141821] border border-[#262E40] rounded-xl px-2.5 py-2">
+            <button class="w-6 h-6 rounded bg-[#1D2332] text-xs font-bold">-</button>
+            <span class="text-xs font-bold text-gray-300 flex items-center gap-1">${gemIcon('w-3.5 h-3.5')} Сумма</span>
+            <button class="w-6 h-6 rounded bg-[#1D2332] text-xs font-bold">+</button>
+          </div>
+          <button class="px-2.5 py-2.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-gray-300">½</button>
+          <button class="px-2.5 py-2.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-gray-300">×2</button>
+          <button class="px-2.5 py-2.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-gray-300">МАКС</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="state.plinkoCurrency='GRAM'; renderScreen()" class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 ${
+            state.plinkoCurrency === 'GRAM' ? 'bg-sky-500/20 border border-sky-400 text-sky-300' : 'bg-[#141821] border border-[#262E40] text-gray-400'
+          }">${gemIcon('w-3.5 h-3.5')} GRAM</button>
+          <button onclick="state.plinkoCurrency='Подарок'; renderScreen()" class="py-2 rounded-xl text-xs font-bold ${
+            state.plinkoCurrency === 'Подарок' ? 'bg-sky-500/20 border border-sky-400 text-sky-300' : 'bg-[#141821] border border-[#262E40] text-gray-400'
+          }">[ДАР] Подарок</button>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-gray-400 px-1">
+          <span class="flex items-center gap-1">Макс. выигрыш <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 300</strong></span>
+          <span>Авто ▾</span>
+        </div>
+
+        <button onclick="placeGenericBet(0.1, 'Plinko')" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-600 text-[#0B0D12] font-extrabold text-sm">
+          СДЕЛАТЬ СТАВКУ
+        </button>
+      `;
+    }
+
+    // -------------------- ЭКРАН 6: ИГРА 4 БАШНЯ (TOWER) --------------------
+    function renderGameTower() {
+      const levels = ['×34,59', '×23,06', '×15,37', '×10,25', '×6,83', '×4,55', '×3,03', '×2,02', '×1,35'];
+      return `
+        <div class="flex items-center justify-between">
+          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
+          <div class="text-base font-extrabold tracking-widest text-amber-200">— БАШНЯ —</div>
+          <div class="flex gap-1.5">
+            <button onclick="showToast('Правила Башни')" class="w-8 h-8 rounded-full bg-[#141821] border border-amber-500/40 text-xs font-bold text-amber-300">i</button>
+            <button onclick="showToast('Звук')" class="w-8 h-8 rounded-full bg-[#141821] border border-[#262E40] text-[9px] font-bold text-gray-300">[ЗВ]</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-4 gap-1 bg-[#141821] border border-[#262E40] rounded-xl p-1">
+          ${['Лёгкая', 'Средняя', 'Сложная', 'Экстрим'].map(d => `
+            <button onclick="state.towerDiff='${d}'; renderScreen()" class="py-1.5 rounded-lg text-[11px] font-bold transition ${
+              state.towerDiff === d
+                ? 'border border-amber-400 text-amber-300 bg-amber-400/10'
+                : 'text-gray-400'
+            }">${d}</button>
+          `).join('')}
+        </div>
+
+        <div class="space-y-1.5">
+          ${levels.map((mult, rIdx) => `
+            <div class="grid grid-cols-12 gap-1.5 items-center">
+              <div class="col-span-3 text-xs font-extrabold text-amber-100">${mult}</div>
+              <div class="col-span-9 grid grid-cols-3 gap-1.5">
+                ${[1, 2, 3].map(col => `
+                  <button onclick="showToast('Уровень ${9 - rIdx}, ячейка ${col} (${mult})')" class="h-7 rounded-lg bg-[#141821] border border-amber-500/30 hover:border-amber-400 active:scale-95"></button>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 bg-[#141821] border border-amber-500/30 rounded-2xl p-2.5 text-center text-[11px]">
+          <div>
+            <div class="text-gray-400">Ставка</div>
+            <div class="font-bold text-white mt-0.5">—</div>
+          </div>
+          <div class="border-x border-[#262E40]">
+            <div class="text-gray-400">Текущий множитель</div>
+            <div class="font-bold text-white mt-0.5">—</div>
+          </div>
+          <div>
+            <div class="text-gray-400">К получению</div>
+            <div class="font-bold text-white mt-0.5">—</div>
+          </div>
+        </div>
+
+        <button onclick="placeGenericBet(0.1, 'Башня')" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-300/80 to-amber-500/80 text-[#0B0D12] font-extrabold text-sm">
+          СДЕЛАТЬ СТАВКУ
+        </button>
+
+        <div class="flex items-center justify-between bg-[#141821] border border-[#262E40] rounded-xl px-2.5 py-2 text-xs">
+          <button class="w-6 h-6 rounded bg-[#1D2332] font-bold">-</button>
+          <span class="text-gray-300 font-bold flex items-center gap-1">${gemIcon('w-3.5 h-3.5')} Сумма</span>
+          <button class="w-6 h-6 rounded bg-[#1D2332] font-bold">+</button>
+          <span class="text-gray-400 font-bold">½</span>
+          <span class="text-gray-400 font-bold">×2</span>
+          <span class="text-gray-400 font-bold">МАКС</span>
+        </div>
+
+        <div class="flex items-center justify-between text-xs pt-0.5">
+          <div class="flex rounded-lg overflow-hidden border border-amber-500/40">
+            <span class="px-3 py-1 bg-amber-400/20 text-amber-300 font-bold">GRAM</span>
+            <span class="px-3 py-1 bg-[#141821] text-gray-400 font-bold">Подарок</span>
+          </div>
+          <span class="text-gray-400 flex items-center gap-1">Макс. выигрыш <strong class="text-amber-300 flex items-center gap-1">${gemIcon('w-3 h-3')} 300</strong></span>
+        </div>
+      `;
+    }
+
+    // -------------------- ЭКРАН 7: ИГРА 5 УЛУЧШИТЬ (UPGRADE) --------------------
+    function renderGameUpgrade() {
+      return `
+        <div class="flex items-center justify-between">
+          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
+          <div class="text-sm font-extrabold text-amber-200">Игра 5: Улучшить (Апгрейдер)</div>
+          <span class="w-8"></span>
+        </div>
+
+        <div class="flex flex-col items-center py-2">
+          <div class="w-52 h-52 rounded-full border-4 border-amber-400/60 bg-[#141821] flex flex-col items-center justify-between p-3 relative">
+            <span class="text-xs font-extrabold text-amber-300">100</span>
+            <div class="w-full flex justify-between text-xs font-bold text-amber-300 px-1">
+              <span>50</span>
+              <span class="text-gray-400">[ РУЛЕТКА ШАНСА ]</span>
+              <span>50</span>
+            </div>
+            <span class="text-xs font-extrabold text-amber-400">▲ 0</span>
+          </div>
+        </div>
+
+        <button onclick="placeGenericBet(0.1, 'Улучшение')" class="w-full py-3 rounded-2xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 font-extrabold text-base tracking-wide">
+          УЛУЧШИТЬ
+        </button>
+
+        <div class="grid grid-cols-3 gap-1 bg-[#141821] border border-amber-500/30 rounded-xl p-1">
+          ${['ОДНА ЦЕЛЬ', 'ДВЕ ЦЕЛИ', 'ДЖЕКПОТ'].map(t => `
+            <button onclick="state.upgradeTab='${t}'; renderScreen()" class="py-1.5 rounded-lg text-[10px] font-extrabold transition ${
+              state.upgradeTab === t
+                ? 'bg-emerald-600/30 border border-emerald-400 text-emerald-200'
+                : 'text-amber-200/70'
+            }">${t}</button>
+          `).join('')}
+        </div>
+
+        <div class="grid grid-cols-11 gap-2 items-center">
+          <div class="col-span-5 bg-[#141821] border border-amber-500/40 rounded-2xl p-2.5 text-center space-y-2">
+            <div class="h-16 rounded-xl wire-box cyan-border flex items-center justify-center text-sky-400 font-bold text-xs">[ СТАВКА ]</div>
+            <div class="text-[10px] font-extrabold text-amber-200">ВАША СТАВКА</div>
+          </div>
+          <div class="col-span-1 flex justify-center">
+            <span class="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-300 flex items-center justify-center text-xs font-bold">→</span>
+          </div>
+          <div class="col-span-5 bg-[#141821] border border-amber-500/40 rounded-2xl p-2.5 text-center space-y-2">
+            <div class="h-16 rounded-xl wire-box gold-border flex items-center justify-center text-amber-300 font-bold text-xs">[ ЦЕЛЬ ]</div>
+            <div class="text-[10px] font-extrabold text-amber-200">ВЫБРАТЬ ЦЕЛЬ</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-5 gap-1.5">
+          ${['×2', '×4', '×8', '35%', '55%'].map(m => `
+            <button onclick="state.upgradeMult='${m}'; renderScreen()" class="py-2 rounded-xl text-xs font-extrabold transition ${
+              state.upgradeMult === m
+                ? 'bg-amber-400/20 border border-amber-400 text-amber-300'
+                : 'bg-[#141821] border border-amber-500/30 text-amber-200/70'
+            }">${m}</button>
+          `).join('')}
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-center text-xs font-extrabold text-amber-200">— ЧТО УЛУЧШАЕМ —</div>
+          <button onclick="showToast('Выбор подарков из инвентаря')" class="w-full py-3 rounded-xl bg-[#141821] border border-amber-500/40 text-xs font-bold text-white">
+            Выбрать подарки
+          </button>
+          <div class="text-[11px] text-gray-400 flex items-center gap-1">Макс. выигрыш <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 300</strong></div>
+        </div>
+      `;
+    }
+
+    // -------------------- ЭКРАН 8: ИГРА 6 ШАХТА (MINE) --------------------
+    function renderGameMine() {
+      return `
+        <div class="flex items-center justify-between bg-[#141821] border border-amber-500/30 rounded-xl px-3 py-2 text-xs">
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTo('home')" class="text-gray-300 font-bold">&lt;</button>
+            <span class="font-extrabold text-white">Шахта</span>
+          </div>
+          <span class="text-gray-300 flex items-center gap-1">Собрано <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 0</strong></span>
+        </div>
+
+        <div class="bg-[#141821] border border-amber-500/40 rounded-2xl p-3 space-y-3">
+          <div class="h-28 rounded-xl wire-box gold-border flex flex-col items-center justify-center text-center p-2">
+            <div class="text-xs font-extrabold text-amber-300">[ КОЛЕСО / БАРАБАН ШАХТЫ ]</div>
+            <div class="mt-2 px-3 py-1 rounded bg-[#262E40] border border-amber-400/50 text-xs font-bold text-white">✕</div>
+          </div>
+
+          <div class="grid grid-cols-7 gap-1">
+            ${Array.from({ length: 28 }).map((_, idx) => `
+              <div class="aspect-square rounded ${
+                idx === 10
+                  ? 'border border-sky-400 bg-sky-500/20 text-[8px] text-sky-300 flex items-center justify-center font-bold'
+                  : idx > 22
+                  ? 'bg-amber-900/40 border border-amber-600/40'
+                  : 'bg-[#1D2332] border border-[#2C354A]'
+              }">
+                ${idx === 10 ? '[Б]' : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 px-1">
+          <div class="flex gap-1">
+            ${Array.from({ length: 7 }).map((_, i) => `
+              <span class="w-3 h-3 rounded-full border border-amber-400/60 ${i < state.mineEmptySpins ? 'bg-amber-400' : 'bg-transparent'}"></span>
+            `).join('')}
+          </div>
+          <span class="text-[10px] text-gray-400 leading-tight">После 7 пустых спинов подряд кирка выпадет наверняка</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="showToast('Покупка кирки')" class="py-3 rounded-xl bg-[#141821] border border-amber-500/40 text-xs font-extrabold text-white">
+            [КИРКА] Купить кирку
+          </button>
+          <button onclick="spinMine()" class="py-3 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold active:scale-98 flex items-center justify-center gap-1">
+            Крутить ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.mineBet)}
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between bg-[#141821] border border-[#262E40] rounded-xl px-3 py-2 text-xs">
+          <span class="text-gray-400">Ставка</span>
+          <div class="flex items-center gap-2">
+            <button onclick="state.mineBet = Math.max(0.1, +(state.mineBet - 0.1).toFixed(1)); renderScreen()" class="w-6 h-6 rounded bg-[#1D2332] font-bold">-</button>
+            <span class="font-extrabold text-sky-400 flex items-center gap-1">${gemIcon('w-3.5 h-3.5')} ${formatNum(state.mineBet)}</span>
+            <button onclick="state.mineBet = +(state.mineBet + 0.1).toFixed(1); renderScreen()" class="w-6 h-6 rounded bg-[#1D2332] font-bold">+</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-gray-400">Турбо</span>
+            <button onclick="state.mineTurbo = !state.mineTurbo; renderScreen()" class="w-9 h-5 rounded-full p-0.5 ${state.mineTurbo ? 'bg-amber-400' : 'bg-[#262E40]'}">
+              <div class="w-4 h-4 rounded-full bg-white transform ${state.mineTurbo ? 'translate-x-4' : 'translate-x-0'}"></div>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function spinMine() {
+      if (state.balance < state.mineBet) {
+        openDepositModal();
+        return;
+      }
+      state.balance = +(state.balance - state.mineBet).toFixed(2);
+      state.mineEmptySpins = (state.mineEmptySpins + 1) % 8;
+      updateBalanceUI();
+      showToast('Спин выполнен! Счётчик кирки: ' + state.mineEmptySpins + '/7');
+      renderScreen();
+    }
+
+    function placeGenericBet(amount, gameTitle) {
+      if (state.balance < amount) {
+        openDepositModal();
+        return;
+      }
+      state.balance = +(state.balance - amount).toFixed(2);
+      updateBalanceUI();
+      showToast(`Ставка ${formatNum(amount)} GRAM принята в игре «${gameTitle}»`);
+    }
+
+    // -------------------- ДОП. ЭКРАН: БАТЛЫ КЕЙСОВ --------------------
+    function renderCaseBattles() {
+      return `
+        <div class="flex items-center justify-between">
+          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
+          <div class="text-sm font-extrabold text-white">Батлы кейсов</div>
+          <span class="w-8"></span>
+        </div>
+
+        <button onclick="placeGenericBet(0.2, 'Батл кейсов')" class="w-full py-3 rounded-2xl bg-purple-500/20 border border-purple-400 text-purple-200 text-xs font-extrabold">
+          + Создать батл кейсов
+        </button>
+
+        <div class="space-y-2">
+          ${[1, 2].map(b => `
+            <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 space-y-2.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-white">Батл #${b} • 2 раунда</span>
+                <span class="text-sky-400 font-extrabold flex items-center gap-1">${gemIcon('w-3.5 h-3.5')} 4,00</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="h-14 rounded-xl wire-box cyan-border flex items-center justify-center text-[10px] font-bold text-sky-300">[ ИГРОК 1 ]</div>
+                <div class="h-14 rounded-xl wire-box gold-border flex items-center justify-center text-[10px] font-bold text-amber-300">[ ОЖИДАНИЕ ]</div>
+              </div>
+              <button onclick="placeGenericBet(0.2, 'Вход в батл')" class="w-full py-2 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold">
+                Присоединиться
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------- НИЖНЯЯ ВКЛАДКА 1: ИНВЕНТАРЬ --------------------
+    function renderInventory() {
+      return `
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-extrabold text-white">Ваши подарки</h2>
+          <span class="text-xs text-gray-400">Предметов: ${state.inventory.length}</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="showToast('Вывод подарков в Telegram')" class="py-3 rounded-2xl bg-[#141821] border border-amber-500/30 text-xs font-bold text-white">
+            [ВЫВОД] Вывести
+          </button>
+          <button onclick="showToast('Открыт Маркет подарков')" class="py-3 rounded-2xl bg-[#141821] border border-amber-500/30 text-xs font-bold text-white">
+            [МАРКЕТ] Маркет
+          </button>
+        </div>
+
+        ${state.inventory.length === 0 ? `
+          <div class="bg-[#141821] border border-amber-500/25 rounded-3xl p-6 text-center space-y-4">
+            <div class="w-16 h-16 mx-auto rounded-full wire-box flex items-center justify-center text-[10px] font-bold text-gray-300">
+              [ ПОДАРОК ]
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-base font-extrabold text-white">Ваш инвентарь пуст</div>
+              <p class="text-xs text-gray-400 leading-relaxed">
+                Пополните баланс или пришлите свой подарок из Telegram — и играйте. Выигранные подарки появятся здесь.
+              </p>
+            </div>
+            <div class="space-y-2.5 pt-1">
+              <button onclick="openDepositModal()" class="w-full py-3.5 rounded-2xl bg-sky-100 text-[#0B0D12] font-extrabold text-xs">
+                Пополнить баланс
+              </button>
+              <button onclick="showToast('Отправьте подарок боту в Telegram')" class="w-full py-3.5 rounded-2xl bg-[#0B0D12] border border-amber-500/30 text-white font-bold text-xs">
+                Отправить подарок
+              </button>
+              <div class="text-[11px] text-gray-500">——— или ———</div>
+              <button onclick="navigateTo('home')" class="w-full py-3.5 rounded-2xl bg-[#0B0D12] border border-amber-500/30 text-white font-bold text-xs">
+                Открыть кейсы
+              </button>
+            </div>
+          </div>
+        ` : `
+          <div class="grid grid-cols-3 gap-2">
+            ${state.inventory.map((item, idx) => `
+              <div class="bg-[#141821] border border-[#283145] rounded-2xl p-2 flex flex-col justify-between text-center space-y-1.5">
+                <div class="aspect-square rounded-xl wire-box gold-border overflow-hidden flex items-center justify-center text-[9px] font-bold text-amber-300">
+                  ${renderItemVisual(item, true)}
+                </div>
+                <div class="text-[10px] font-bold text-white truncate">${item.name}</div>
+                <div class="text-[10px] font-extrabold text-sky-400 flex items-center justify-center gap-1">${gemIcon('w-3 h-3')} ${item.price}</div>
+                <button onclick="sellInventoryItem(${idx})" class="w-full py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-bold text-emerald-300">
+                  Продать
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      `;
+    }
+
+    function sellInventoryItem(idx) {
+      const item = state.inventory[idx];
+      if (!item) return;
+      const val = parseFloat(String(item.price).replace(',', '.')) || 0.5;
+      state.balance = +(state.balance + val).toFixed(2);
+      state.inventory.splice(idx, 1);
+      updateBalanceUI();
+      showToast(`Продано за +${formatNum(val)} GRAM`);
+      renderScreen();
+    }
+
+    // -------------------- НИЖНЯЯ ВКЛАДКА 2: РЕЙТИНГ --------------------
+    function renderRating() {
+      const leaders = [
+        { pos: 1, name: state.incognito ? 'Скрытый' : state.tgUser.name, prize: '0,67', pts: '6,7 тыс.', me: true },
+        { pos: 2, name: 'player_77', prize: '0,06', pts: '694', me: false },
+        { pos: 3, name: 'jarl', prize: '0,06', pts: '648', me: false },
+        { pos: 4, name: 'ShadowRay416', prize: '0,05', pts: '360', me: false }
+      ];
+
+      return `
+        <div class="bg-[#141821] border border-amber-500/30 rounded-3xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-1 rounded-lg bg-[#1E2433] text-xs font-bold text-amber-300">[КУБОК]</span>
+              <h2 class="text-lg font-extrabold text-white">Рейтинг</h2>
+            </div>
+            <button onclick="showToast('Каждые 0,01 GRAM ставки = 1 очко')" class="w-7 h-7 rounded-full bg-[#1E2433] text-xs font-bold text-gray-300">?</button>
+          </div>
+
+          <div class="flex items-end justify-between">
+            <div>
+              <div class="text-[11px] text-gray-400">Заканчивается через</div>
+              <div class="text-2xl font-extrabold text-amber-400 tracking-wide">05:39:09</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] text-gray-400">Призовых мест</div>
+              <div class="text-xl font-extrabold text-white">250</div>
+            </div>
+          </div>
+
+          <div class="bg-[#0B0D12] border border-sky-500/25 rounded-2xl p-3 text-xs text-gray-300 leading-relaxed">
+            Каждые 0,01 GRAM ставки — очко. Лучшие игроки сезона получают призы: подарок или GRAM.
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <div class="flex items-center justify-between text-xs px-1">
+            <span class="text-base font-extrabold text-white">Топ игроков ↻</span>
+            <div class="flex gap-6 text-gray-400 font-semibold">
+              <span>Приз</span>
+              <span>Очки</span>
+            </div>
+          </div>
+
+          ${leaders.map(l => `
+            <div class="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-[#141821] border ${l.me ? 'border-amber-400/60' : 'border-[#22293A]'}">
+              <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-full ${l.pos <= 3 ? 'bg-amber-400 text-[#0B0D12]' : 'bg-[#1E2433] text-gray-300'} flex items-center justify-center text-xs font-extrabold">
+                  ${l.pos}
+                </span>
+                <div class="w-8 h-8 rounded-full wire-box overflow-hidden flex items-center justify-center text-[8px] font-bold text-gray-400">
+                  ${l.me ? renderAvatarHTML('w-8 h-8', 'text-[9px]') : '[AVA]'}
+                </div>
+                <span class="text-xs font-bold text-white">${l.name}</span>
+              </div>
+              <div class="flex items-center gap-4">
+                <span class="px-2 py-1 rounded-lg bg-[#0B0D12] border border-indigo-500/40 text-[11px] font-bold text-sky-400 flex items-center gap-1">
+                  ${gemIcon('w-3 h-3')} ${l.prize}
+                </span>
+                <span class="text-xs font-extrabold text-white w-12 text-right">${l.pts}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------- НИЖНЯЯ ВКЛАДКА 4: НАГРАДЫ --------------------
+    function renderRewards() {
+      return `
+        <h2 class="text-lg font-extrabold text-white">Награды и бонусы</h2>
+
+        <div class="bg-[#141821] border border-amber-500/30 rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-extrabold text-white">Еженедельный кешбэк</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 text-[10px] font-bold">Пятница, 19:00</span>
+          </div>
+          <p class="text-xs text-gray-400 leading-relaxed">
+            Кешбэк считается раз в неделю от чистого проигрыша за неделю (PvP, Coinflip, покер и батлы не считаются), забрать его можно в течение 7 дней.
+          </p>
+          <button onclick="showToast('Ближайший подсчёт кешбэка в пятницу в 19:00')" class="w-full py-2.5 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold">
+            Проверить доступный кешбэк
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-xs font-bold text-gray-400 uppercase">Задания</div>
+          ${[
+            { title: 'Подписаться на канал CASESOK', reward: '+0,10 GRAMM' },
+            { title: 'Открыть первый кейс', reward: '+0,05 GRAMM' },
+            { title: 'Сделать 5 ставок в Комете', reward: '+0,15 GRAMM' }
+          ].map(t => `
+            <div class="flex items-center justify-between bg-[#141821] border border-[#22293A] rounded-2xl p-3">
+              <div>
+                <div class="text-xs font-bold text-white">${t.title}</div>
+                <div class="text-[11px] text-sky-400 font-semibold">${t.reward}</div>
+              </div>
+              <button onclick="showToast('Задание проверено!')" class="px-3 py-1.5 rounded-xl bg-[#1E2433] border border-sky-400/40 text-[11px] font-bold text-sky-300">
+                Выполнить
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------- НИЖНЯЯ ВКЛАДКА 5: ЗАРАБОТОК (РЕФЕРАЛЫ) --------------------
+    function renderEarn() {
+      return `
+        <div class="bg-[#141821] border border-amber-500/40 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-white">Партнёрская программа</h2>
+            <span class="px-2 py-0.5 rounded-full bg-amber-500 text-[#0B0D12] text-[10px] font-extrabold">HOT</span>
+          </div>
+          <p class="text-xs text-gray-400 leading-relaxed">
+            Приглашайте друзей по реферальной ссылке и получайте процент с каждого их пополнения баланса в GRAM.
+          </p>
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-2.5">
+              <div class="text-[10px] text-gray-400">Приглашено друзей</div>
+              <div class="text-base font-extrabold text-white mt-0.5">0</div>
+            </div>
+            <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-2.5">
+              <div class="text-[10px] text-gray-400">Заработано</div>
+              <div class="text-base font-extrabold text-sky-400 mt-0.5 flex items-center justify-center gap-1">${gemIcon('w-4 h-4')} 0,00</div>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <input id="ref-link-input" readonly value="https://t.me/casesok_bot?start=ref_omnix" class="flex-1 bg-[#0B0D12] border border-[#262E40] rounded-xl px-3 py-2 text-[11px] text-gray-300" />
+            <button onclick="copyRefLink()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-[#0B0D12] text-xs font-extrabold">
+              Копия
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function copyRefLink() {
+      const inp = document.getElementById('ref-link-input');
+      if (inp) {
+        inp.select();
+        document.execCommand('copy');
+      }
+      showToast('Реферальная ссылка скопирована');
+    }
+
+    // -------------------- ЭКРАН ПРОФИЛЬ --------------------
+    function renderProfile() {
+      return `
+        <div class="flex items-center gap-2.5">
+          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
+          <h2 class="text-xl font-extrabold text-white">Профиль</h2>
+        </div>
+
+        <div class="bg-[#141821] border border-amber-500/30 rounded-2xl p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-full wire-box gold-border overflow-hidden flex items-center justify-center text-[9px] font-bold text-amber-300 text-center">
+              ${renderAvatarHTML('w-12 h-12', 'text-xs')}
+            </div>
+            <div>
+              <div class="text-base font-extrabold text-white">${state.incognito ? 'Скрытый игрок' : state.tgUser.name}</div>
+              <div class="text-xs text-gray-400">${state.incognito ? '@hidden_user' : state.tgUser.username}</div>
+            </div>
+          </div>
+          <button onclick="state.incognito = !state.incognito; updateHeaderAvatar(); renderScreen(); showToast('Режим инкогнито: ' + (state.incognito ? 'ВКЛ' : 'ВЫКЛ'))" class="px-3 py-1.5 rounded-xl bg-[#0B0D12] border border-amber-500/40 text-xs font-bold text-gray-200">
+            [ИНК] ${state.incognito ? 'Вкл' : 'Выкл'}
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-sm font-extrabold text-amber-200">Ранг</div>
+          <div class="bg-[#141821] border border-amber-500/30 rounded-2xl p-3.5 space-y-3">
+            <div class="text-xl font-extrabold text-white">Креветка</div>
+            <div class="inline-block px-2.5 py-1 rounded-lg bg-[#1E2433] text-xs font-semibold text-gray-200">
+              Рейкбек 0,15% ставки
+            </div>
+
+            <div class="space-y-1">
+              <div class="w-full h-2 rounded-full bg-[#0B0D12] overflow-hidden">
+                <div class="h-full bg-amber-400 rounded-full" style="width: 16.4%;"></div>
+              </div>
+              <div class="text-xs text-gray-300 flex items-center gap-1 flex-wrap">
+                Прогресс: <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 82,1</strong> из <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 500</strong>
+              </div>
+              <div class="text-xs text-gray-400 flex items-center gap-1">
+                Дальше: Краб, награда <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 0,5</strong>
+              </div>
+            </div>
+
+            <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-lg font-extrabold text-sky-400 flex items-center gap-1">${gemIcon('w-4 h-4')} 0</span>
+                <button onclick="showToast('Нет доступного рейкбека для сбора')" class="px-4 py-2 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold">
+                  Забрать
+                </button>
+              </div>
+              <p class="text-[11px] text-gray-400 leading-relaxed">
+                Рейкбек — часть каждой вашей ставки, которую игра возвращает вам: от 0,15% до 0,9% по уровню, но не больше половины комиссии игры.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-sm font-extrabold text-amber-200">Что дают уровни</div>
+          <div class="space-y-2">
+            ${ranksData.map(r => `
+              <button onclick="showToast('${r.name}: рейкбек ${r.rakeback}')" class="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl bg-[#141821] border ${r.current ? 'border-white' : 'border-[#22293A]'} text-left">
+                <div class="flex items-center gap-3">
+                  <span class="w-9 h-9 rounded-xl wire-box ${r.current ? 'gold-border' : ''} flex items-center justify-center text-[8px] font-bold text-gray-300">[РАНГ]</span>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <span class="text-sm font-extrabold text-white">${r.name}</span>
+                      ${r.current ? '<span class="px-2 py-0.5 rounded-full bg-[#262E40] text-[9px] font-bold text-white">Вы здесь</span>' : ''}
+                    </div>
+                    <div class="text-[11px] text-sky-400 font-semibold">${r.req}</div>
+                  </div>
+                </div>
+                <span class="text-xs text-gray-400">▾</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="space-y-3 pt-2">
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-amber-200">Язык</div>
+            <div class="grid grid-cols-2 gap-1 bg-[#141821] border border-[#262E40] rounded-xl p-1">
+              ${['Русский', 'English'].map(l => `
+                <button onclick="state.lang='${l}'; renderScreen()" class="py-2 rounded-lg text-xs font-bold ${
+                  state.lang === l ? 'border border-amber-400 text-amber-300 bg-amber-400/10' : 'text-gray-400'
+                }">${l}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-amber-200">Валюта</div>
+            <div class="grid grid-cols-2 gap-1 bg-[#141821] border border-[#262E40] rounded-xl p-1">
+              ${['GRAM', 'Stars'].map(c => `
+                <button onclick="state.currency='${c}'; renderScreen()" class="py-2 rounded-lg text-xs font-bold ${
+                  state.currency === c ? 'border border-amber-400 text-amber-300 bg-amber-400/10' : 'text-gray-400'
+                }">${c}</button>
+              `).join('')}
+            </div>
+            <div class="bg-[#0B0D12] border border-sky-500/25 rounded-xl p-2.5 text-[10px] text-gray-400">
+              Stars — только показ: 69 Stars за 1 GRAM, с округлением вниз. Счёт, пополнение и вывод — в GRAM.
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-amber-200">Качество</div>
+            <div class="grid grid-cols-2 gap-1 bg-[#141821] border border-[#262E40] rounded-xl p-1">
+              ${['SD', 'HD'].map(q => `
+                <button onclick="state.quality='${q}'; renderScreen()" class="py-2 rounded-lg text-xs font-bold ${
+                  state.quality === q ? 'border border-amber-400 text-amber-300 bg-amber-400/10' : 'text-gray-400'
+                }">${q}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <button onclick="showToast('Открыты Правила и условия')" class="w-full flex items-center justify-between px-4 py-3.5 rounded-2xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">
+            <span>Правила и условия</span>
+            <span class="text-gray-400">&gt;</span>
+          </button>
+        </div>
+      `;
+    }
+
+    // Инициализация при загрузке
+    window.onload = function () {
+      initTelegramUser();
+      initLiveDropsFeed();
+      updateBalanceUI();
+      navigateTo('home');
+      startRealtimeSimulation();
+    };
+  </script>
+</body>
+</html>

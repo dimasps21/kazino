@@ -1,1 +1,4307 @@
-Error:  Logging at level: debug GitHub Pages: github-pages v232 GitHub Pages: jekyll v3.10.0 Theme: jekyll-theme-primer Theme source: /usr/local/bundle/gems/jekyll-theme-primer-0.6.0 Requiring: jekyll-github-metadata Requiring: jekyll-seo-tag Requiring: jekyll-coffeescript Requiring: jekyll-commonmark-ghpages Requiring: jekyll-gist Requiring: jekyll-github-metadata Requiring: jekyll-paginate Requiring: jekyll-relative-links Requiring: jekyll-optional-front-matter Requiring: jekyll-readme-index Requiring: jekyll-default-layout Requiring: jekyll-titles-from-headings GitHub Metadata: Initializing... Source: /github/workspace/./docs Destination: /github/workspace/./docs/_site Incremental build: disabled. Enable with --incremental Generating... Generating: JekyllOptionalFrontMatter::Generator finished in 1.3365e-05 seconds. Generating: JekyllReadmeIndex::Generator finished in 8.826e-06 seconds. Generating: Jekyll::Paginate::Pagination finished in 3.427e-06 seconds. Generating: JekyllRelativeLinks::Generator finished in 2.8013e-05 seconds. Generating: JekyllDefaultLayout::Generator finished in 1.107e-05 seconds. Generating: JekyllTitlesFromHeadings::Generator finished in 1.0159e-05 seconds. Rendering: assets/css/style.scss Pre-Render Hooks: assets/css/style.scss Rendering Markup: assets/css/style.scss github-pages 232 | Error: No such file or directory @ dir_chdir0 - /github/workspace/docs
+Переделал мини-игру **«АЭРОДРОМ»** так, чтобы она работала по логике из видео:
+
+* **Режимы высоты и частоты**: переключатели **Низко** (`часто, мелко`), **Средне** (`как обычно`) и **Высоко** (`редко, крупно`) влияют на траекторию, плотность монет и разброс множителей.
+* **Автоматический полёт и «УСКОРИТЬ ПОЛЁТ»**: после нажатия **ВЗЛЁТ** самолёт сам взлетает с корабля над ночным морем и маяком, проходит по волнообразной траектории, а кнопка переключается в **⚡ УСКОРИТЬ ПОЛЁТ**.
+* **Подбор монет, прыжок и «МИМО»**: монеты (`+0.2`, `+0.5`, `+1`, `+10`) летят навстречу — при касании самолёт делает подскок с эффектом кольца и увеличивает множитель в бейдже **В копилке**; при промахе над пустой зоной появляется **МИМО**.
+* **Мягкая посадка**: по завершении полёта самолёт садится на палубу, показывается окно **МЯГКАЯ ПОСАДКА** с итоговым выигрышем (`ставка × множитель`), который сразу зачисляется на баланс.
+
+Ниже — полный самодостаточный HTML-файл:
+
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CASESOK — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    body {
+      background-color: #050608;
+      color: #F3F4F6;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .mobile-shell {
+      width: 100%;
+      max-width: 420px;
+      min-height: 100vh;
+      background-color: #0B0D12;
+      background-image: linear-gradient(to bottom, rgba(11, 13, 18, 0.72), rgba(11, 13, 18, 0.86)), url('images/fon.png');
+      background-size: cover;
+      background-position: center top;
+      background-attachment: fixed;
+      border-left: 1px solid #1E2433;
+      border-right: 1px solid #1E2433;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow-x: hidden;
+    }
+    .wire-box {
+      background: repeating-linear-gradient(
+        -45deg,
+        #141821,
+        #141821 8px,
+        #181D28 8px,
+        #181D28 16px
+      );
+      border: 1px dashed #2E374C;
+    }
+    .item-frame {
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+    .roulette-track {
+      transition: transform 3.4s cubic-bezier(0.1, 0.88, 0.16, 1);
+      will-change: transform;
+    }
+    .roulette-track-fast {
+      transition: transform 0.75s cubic-bezier(0.12, 0.85, 0.22, 1);
+      will-change: transform;
+    }
+    @keyframes winPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+    .win-card-highlight {
+      animation: winPulse 0.6s ease-in-out 2;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+      border-color: #38bdf8 !important;
+    }
+    .case-art-card {
+      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.45);
+    }
+    @keyframes cometCrashShake {
+      0%, 100% { transform: translate(0, 0); }
+      15% { transform: translate(-6px, 4px); }
+      30% { transform: translate(6px, -4px); }
+      45% { transform: translate(-5px, -3px); }
+      60% { transform: translate(5px, 3px); }
+      75% { transform: translate(-3px, 2px); }
+    }
+    .crash-shake {
+      animation: cometCrashShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="mobile-shell" id="app">
+    <!-- ==================== СИСТЕМНАЯ ШАПКА TMA ==================== -->
+    <div class="sticky top-0 z-40 bg-[#0B0D12]/85 backdrop-blur-md border-b border-[#1D2230]">
+      <div class="flex items-center justify-between px-3 pt-2.5 pb-1.5">
+        <button onclick="handleTopLeftAction()" id="top-left-btn" class="w-8 h-8 rounded-full bg-[#161B26] border border-[#262E40] flex items-center justify-center text-xs font-bold text-gray-300 active:scale-95">
+          ✕
+        </button>
+        <div class="text-center leading-tight">
+          <div class="text-[13px] font-extrabold tracking-wider text-white">CASESOK</div>
+          <div class="text-[10px] text-gray-400">мини-приложение</div>
+        </div>
+        <button onclick="showToast('Меню CASESOK')" class="w-8 h-8 rounded-full bg-[#161B26] border border-[#262E40] flex items-center justify-center text-xs font-bold text-gray-300 active:scale-95">
+          •••
+        </button>
+      </div>
+
+      <!-- Панель пользователя и баланса -->
+      <div class="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-[#141821] via-[#181D29] to-[#141821] border-t border-[#1D2230]">
+        <div class="flex items-center gap-2.5">
+          <button onclick="navigateTo('profile')" id="header-avatar-btn" class="w-11 h-11 rounded-full wire-box item-frame overflow-hidden flex items-center justify-center text-[8px] font-bold text-gray-200 text-center leading-tight active:scale-95 shrink-0">
+            [ АВАТАР ]
+          </button>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] text-gray-400">Ваш баланс</span>
+              <span class="text-[9px] px-1.5 py-0.2 rounded-full border border-dashed border-gray-500 text-gray-300">О ДЕМО</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-base font-extrabold text-white leading-tight">
+              <img src="images/gem.png" alt="GRAM" class="w-4 h-4 object-contain inline-block shrink-0" onerror="if(!this.dataset.triedRoot){this.dataset.triedRoot='1';this.src='gem.png';}else{this.style.display='none';this.nextElementSibling.style.display='inline';}" /><span style="display:none;" class="text-sky-400 text-xs">◆</span>
+              <span id="balance-gram">7,20</span>
+            </div>
+            <div class="text-[10px] text-amber-400 font-medium">
+              ≈ <span id="balance-stars">496</span> ★ ⇄
+            </div>
+          </div>
+        </div>
+
+        <button onclick="openDepositModal()" class="px-3.5 py-2 rounded-xl bg-sky-100 hover:bg-white text-[#0B0D12] font-bold text-xs flex items-center gap-1.5 shadow-sm active:scale-95">
+          <span class="text-[10px] font-extrabold border border-[#0B0D12] rounded px-1">+</span>
+          <span>Пополнить</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== ОСНОВНОЙ КОНТЕЙНЕР ЭКРАНОВ ==================== -->
+    <main id="screen-container" class="flex-1 px-3 pt-3 pb-24 space-y-3 overflow-y-auto">
+      <!-- Контент рендерится динамически через JS -->
+    </main>
+
+    <!-- ==================== НИЖНЯЯ ПАНЕЛЬ НАВИГАЦИИ (5 ВКЛАДОК) ==================== -->
+    <nav id="bottom-nav" class="fixed bottom-2 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[396px] z-40 bg-[#141821]/95 backdrop-blur-md border border-[#283044] rounded-full px-1.5 py-1.5 flex items-center justify-between shadow-2xl">
+      <button onclick="navigateTo('inventory')" data-nav="inventory" class="nav-btn flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 transition">
+        <span class="text-[9px] font-bold mb-0.5">[ИНВ]</span>
+        <span>Инвентарь</span>
+      </button>
+      <button onclick="navigateTo('rating')" data-nav="rating" class="nav-btn flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 transition">
+        <span class="text-[9px] font-bold mb-0.5">[ТОП]</span>
+        <span>Рейтинг</span>
+      </button>
+      <button onclick="navigateTo('home')" data-nav="home" class="nav-btn flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30 transition">
+        <span class="text-[9px] font-bold mb-0.5">[ДОМ]</span>
+        <span>Главная</span>
+      </button>
+      <button onclick="navigateTo('rewards')" data-nav="rewards" class="nav-btn flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 transition">
+        <span class="text-[9px] font-bold mb-0.5">[ДАР]</span>
+        <span>Награды</span>
+      </button>
+      <button onclick="navigateTo('earn')" data-nav="earn" class="nav-btn relative flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 border border-amber-500/30 transition">
+        <span class="absolute -top-2 right-1 px-1.5 py-0.2 rounded-full bg-amber-500 text-[#0B0D12] text-[8px] font-extrabold tracking-tight">HOT</span>
+        <span class="text-[9px] font-bold mb-0.5">[REF]</span>
+        <span>Заработок</span>
+      </button>
+    </nav>
+
+    <!-- ==================== МОДАЛЬНОЕ ОКНО ПОПОЛНЕНИЯ ==================== -->
+    <div id="deposit-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center">
+      <div class="w-full max-w-[420px] bg-[#141821] border-t border-[#2B3448] rounded-t-3xl p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-white">Пополнение баланса</h3>
+          <button onclick="closeDepositModal()" class="w-8 h-8 rounded-full bg-[#1C2230] text-gray-400 text-xs font-bold">✕</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="method-stars-btn" onclick="selectDepositMethod('stars')" class="dep-method py-2.5 px-3 rounded-xl bg-amber-500/15 border border-amber-400 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5">
+            <span>★ Telegram Stars</span>
+          </button>
+          <button id="method-gram-btn" onclick="selectDepositMethod('gram')" class="dep-method py-2.5 px-3 rounded-xl bg-[#0B0D12] border border-[#262E40] text-gray-400 text-xs font-bold flex items-center justify-center gap-1.5">
+            <img src="images/gem.png" alt="GRAM" class="w-3.5 h-3.5 object-contain inline-block" onerror="if(!this.dataset.triedRoot){this.dataset.triedRoot='1';this.src='gem.png';}else{this.style.display='none';this.nextElementSibling.style.display='inline';}" /><span style="display:none;" class="text-sky-400">◆</span>
+            <span>GRAMM / TON</span>
+          </button>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label id="deposit-input-label" class="text-[11px] text-gray-400">Количество звёзд (Telegram Stars ★)</label>
+            <span class="text-[10px] text-amber-300 font-semibold">Курс: 69 ★ = 1 GRAMM</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="deposit-input" type="number" value="100" min="1" oninput="updateDepositConversionPreview()" class="w-full bg-[#0B0D12] border border-[#2B3448] rounded-xl px-3 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-amber-400" />
+            <button onclick="setQuickDeposit(50)" id="quick-btn-1" class="px-2.5 py-2.5 rounded-xl bg-[#1C2230] text-xs font-bold text-gray-300 shrink-0">50 ★</button>
+            <button onclick="setQuickDeposit(100)" id="quick-btn-2" class="px-2.5 py-2.5 rounded-xl bg-[#1C2230] text-xs font-bold text-gray-300 shrink-0">100 ★</button>
+            <button onclick="setQuickDeposit(500)" id="quick-btn-3" class="px-2.5 py-2.5 rounded-xl bg-[#1C2230] text-xs font-bold text-gray-300 shrink-0">500 ★</button>
+          </div>
+        </div>
+
+        <div id="deposit-conversion-box" class="bg-[#0B0D12] border border-sky-500/30 rounded-xl p-3 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] text-gray-400">Мгновенно зачислится на баланс:</div>
+            <div class="text-[10px] text-gray-500 mt-0.5">Автоконвертация по курсу 1 ★ ≈ 0,0145 GRAMM</div>
+          </div>
+          <div class="text-sm font-extrabold text-sky-400 flex items-center gap-1">
+            <img src="images/gem.png" alt="GRAM" class="w-4 h-4 object-contain inline-block" onerror="if(!this.dataset.triedRoot){this.dataset.triedRoot='1';this.src='gem.png';}else{this.style.display='none';}" />
+            <span id="deposit-converted-gram">1,45</span> GRAMM
+          </div>
+        </div>
+
+        <button id="confirm-deposit-btn" onclick="confirmDeposit()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-[#0B0D12] font-extrabold text-sm active:scale-98">
+          Оплатить 100 ★ и получить 1,45 GRAMM
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ (TOAST) ==================== -->
+    <div id="toast" class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200 bg-[#1E2536] border border-amber-400/50 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg whitespace-nowrap">
+      Сообщение
+    </div>
+  </div>
+
+  <script>
+    // ==================== ЕДИНЫЙ БЛОК ЦЕН НА ВСЕ NFT И МОНЕТЫ ====================
+    const NFT_PRICES = {
+      'nekohelmet-12260': 35.00,
+      'jellybunny-7023': 18.50,
+      'ionicdryer-20267': 14.00,
+      'evileye-55536': 11.50,
+      'berrybox-45053': 9.00,
+      'lightsword-100143': 42.00,
+      'spicedwine-26444': 21.00,
+      'snakebox-6872': 15.00,
+      'finepen-34671': 10.50,
+      'electricskull-8788': 55.00,
+      'crystalball-8473': 28.00,
+      'skullflower-3425': 19.50,
+      'chillflame-271552': 14.50,
+      'rarebird-4914': 75.00,
+      'tamagadget-54445': 38.00,
+      'jackinthebox-88876': 24.00,
+      'nekohelmet-5892': 120.00,
+      'diamondring-6456': 65.00,
+      'swagbag-96158': 40.00,
+      '2.2gram': 2.20,
+      '1.5gramm': 1.50,
+      '1gramm': 1.00,
+      '0.92gramm': 0.92,
+      '0.55gramm': 0.55
+    };
+
+    function getItemPriceNum(name, fallback) {
+      return Object.prototype.hasOwnProperty.call(NFT_PRICES, name)
+        ? Number(NFT_PRICES[name])
+        : (Number(fallback) || 0);
+    }
+
+    function formatItemPrice(num) {
+      return Number(num).toFixed(2).replace('.', ',');
+    }
+
+    // ==================== СОСТОЯНИЕ ПРИЛОЖЕНИЯ ====================
+    const state = {
+      screen: 'home',
+      prevScreen: 'home',
+      balance: 7.20,
+      soundEnabled: true,
+      selectedCase: null,
+      caseMultiplier: 1,
+      fastOpen: false,
+      isSpinning: false,
+      cometBet: 0.30,
+      cometAutoCashout: '2.00×',
+      cometAutoBet: false,
+      moonBet: 0.30,
+      aeroBet: 0.30,
+      aeroAltitudeMode: 'medium', // 'low' | 'medium' | 'high'
+      mineBet: 0.50,
+      mineTurbo: false,
+      incognito: false,
+      inventory: [],
+      tgUser: {
+        name: 'Omnix',
+        username: '@luwle_luele',
+        photoUrl: ''
+      },
+      onlineUsers: 134,
+      liveDrops: [],
+      depositMethod: 'stars',
+      starsPerGram: 69
+    };
+
+    function handleTopLeftAction() {
+      if (state.screen === 'home') {
+        try {
+          if (window.Telegram && window.Telegram.WebApp) {
+            window.Telegram.WebApp.close();
+          } else {
+            showToast('Закрытие мини-приложения');
+          }
+        } catch (e) {
+          showToast('Закрытие мини-приложения');
+        }
+      } else {
+        navigateTo('home');
+      }
+    }
+
+    function toggleGameSoundBtn(btnId) {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById(btnId);
+      if (btn) btn.textContent = state.soundEnabled ? '🔊' : '🔇';
+      showToast('Звук: ' + (state.soundEnabled ? 'ВКЛ' : 'ВЫКЛ'));
+    }
+
+    // ==================== ЗВУКОВЫЕ ЭФФЕКТЫ (WEB AUDIO API) ====================
+    function playGameSound(type) {
+      if (!state.soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!window._gameAudioCtx) {
+          window._gameAudioCtx = new AudioCtx();
+        }
+        const ctx = window._gameAudioCtx;
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const now = ctx.currentTime;
+        if (type === 'launch') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(520, now + 0.45);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.5);
+        } else if (type === 'jump') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(260, now);
+          osc.frequency.exponentialRampToValueAtTime(620, now + 0.14);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        } else if (type === 'coin') {
+          [987.77, 1318.51].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+            gain.gain.setValueAtTime(0.09, now + idx * 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.16);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.05);
+            osc.stop(now + idx * 0.05 + 0.17);
+          });
+        } else if (type === 'cashout') {
+          [587.33, 880].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+            gain.gain.setValueAtTime(0.12, now + idx * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.25);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.08);
+            osc.stop(now + idx * 0.08 + 0.26);
+          });
+        } else if (type === 'crash') {
+          const bufferSize = ctx.sampleRate * 0.45;
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.14));
+          }
+          const noise = ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(480, now);
+          filter.frequency.exponentialRampToValueAtTime(75, now + 0.42);
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          noise.start(now);
+        }
+      } catch (e) {}
+    }
+
+    // ==================== ИНИЦИАЛИЗАЦИЯ TELEGRAM WEBAPP ====================
+    function initTelegramUser() {
+      try {
+        const tg = window.Telegram && window.Telegram.WebApp;
+        if (tg) {
+          tg.ready();
+          tg.expand();
+          const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+          if (u) {
+            const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ').trim();
+            if (fullName) state.tgUser.name = fullName;
+            if (u.username) state.tgUser.username = '@' + u.username;
+            if (u.photo_url) state.tgUser.photoUrl = u.photo_url;
+          }
+        }
+      } catch (e) {}
+      updateHeaderAvatar();
+    }
+
+    function renderAvatarHTML(sizeClass, textClass) {
+      if (state.tgUser.photoUrl && !state.incognito) {
+        return `<img src="${state.tgUser.photoUrl}" alt="TG Avatar" class="w-full h-full object-cover block rounded-full" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" /><span style="display:none;" class="${textClass || 'text-[9px]'} font-extrabold text-gray-200 items-center justify-center w-full h-full">${(state.tgUser.name || 'U').slice(0, 2).toUpperCase()}</span>`;
+      }
+      const initials = state.incognito ? 'ИНК' : (state.tgUser.name || 'TG').slice(0, 2).toUpperCase();
+      return `<span class="${textClass || 'text-[10px]'} font-extrabold text-gray-200">${initials}</span>`;
+    }
+
+    function updateHeaderAvatar() {
+      const btn = document.getElementById('header-avatar-btn');
+      if (btn) {
+        btn.innerHTML = renderAvatarHTML('w-11 h-11', 'text-[11px]');
+      }
+    }
+
+    // ==================== ЖИВАЯ ЛЕНТА ДРОПОВ ИЗ КЕЙСОВ ====================
+    const botNicknames = [
+      'ace_high', 'ton_holder', 'k1ra', 'v1per', 'gram_miner',
+      'ghost_rider', 'wave', 'jarl', 'notcoin_bro', 'timur_uz', 'zlatan', 'ShadowRay'
+    ];
+
+    function initLiveDropsFeed() {
+      if (state.liveDrops.length > 0) return;
+      const allPool = [
+        ...case1Items,
+        ...case2Items.slice(0, 4),
+        ...case3Items.slice(0, 4),
+        ...case4Items.slice(0, 3),
+        ...case5Items.slice(0, 3)
+      ].map(enrichItemWithPrice);
+
+      for (let i = 0; i < 8; i++) {
+        const rndItem = allPool[Math.floor(Math.random() * allPool.length)];
+        const rndNick = botNicknames[Math.floor(Math.random() * botNicknames.length)];
+        state.liveDrops.push({
+          user: rndNick,
+          item: rndItem,
+          caseLabel: 'Кейс ' + (Math.floor(Math.random() * 5) + 1)
+        });
+      }
+    }
+
+    function pushLiveDrop(user, item, caseLabel) {
+      state.liveDrops.unshift({ user, item, caseLabel });
+      if (state.liveDrops.length > 12) {
+        state.liveDrops.pop();
+      }
+      updateLiveFeedDOM();
+    }
+
+    function updateLiveFeedDOM() {
+      const onlineEl = document.getElementById('live-online-count');
+      if (onlineEl) {
+        onlineEl.textContent = state.onlineUsers;
+      }
+      const lastUserEl = document.getElementById('live-last-user');
+      const lastPriceEl = document.getElementById('live-last-price');
+      if (lastUserEl && lastPriceEl && state.liveDrops[0]) {
+        lastUserEl.textContent = state.liveDrops[0].user;
+        lastPriceEl.textContent = state.liveDrops[0].item.price;
+      }
+      const stripEl = document.getElementById('live-drops-strip');
+      if (stripEl) {
+        stripEl.innerHTML = state.liveDrops.slice(0, 6).map(d => `
+          <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-1 flex flex-col items-center text-center overflow-hidden">
+            <div class="w-full aspect-square rounded-lg wire-box item-frame overflow-hidden flex items-center justify-center">
+              ${renderItemVisual(d.item, true)}
+            </div>
+            <div class="w-full text-[8px] font-bold text-gray-200 truncate mt-1 px-0.5">${d.user}</div>
+            <div class="text-[8px] font-extrabold text-sky-400 leading-none pb-0.5">${d.item.price}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function startRealtimeSimulation() {
+      if (window._liveSimInterval) clearInterval(window._liveSimInterval);
+      window._liveSimInterval = setInterval(() => {
+        const delta = Math.floor(Math.random() * 7) - 3;
+        state.onlineUsers = Math.max(108, Math.min(185, state.onlineUsers + delta));
+
+        const cObj = casesData[Math.floor(Math.random() * casesData.length)];
+        const pool = getItemsForCase(cObj);
+        const dropped = pickWeightedItem(pool);
+        const nick = botNicknames[Math.floor(Math.random() * botNicknames.length)];
+        pushLiveDrop(nick, dropped, cObj.label);
+      }, 3200);
+    }
+
+    function gemIcon(sizeClass = 'w-3.5 h-3.5') {
+      return `<img src="images/gem.png" alt="GRAM" class="${sizeClass} object-contain inline-block align-middle shrink-0" onerror="if(!this.dataset.triedRoot){this.dataset.triedRoot='1';this.src='gem.png';}else{this.style.display='none';this.nextElementSibling.style.display='inline';}" /><span style="display:none;" class="text-sky-400">◆</span>`;
+    }
+
+    // ==================== ДАННЫЕ КЕЙСОВ ====================
+    const casesData = [
+      { id: 1, label: 'Кейс 1', price: 2, sub: '2 GRAM', imgPath: 'images/case-1.png' },
+      { id: 2, label: 'Кейс 2', price: 3, sub: '3 GRAM', imgPath: 'images/case-2.png' },
+      { id: 3, label: 'Кейс 3', price: 6, sub: '6 GRAM', imgPath: 'images/case-3.png' },
+      { id: 4, label: 'Кейс 4', price: 10, sub: '10 GRAM', imgPath: 'images/case-4.png' },
+      { id: 5, label: 'Кейс 5', price: 20, sub: '20 GRAM', imgPath: 'images/case-5.png' }
+    ];
+
+    function renderCaseCoverArt(c) {
+      return `
+        <div class="w-full h-full relative bg-[#0E121B] flex items-center justify-center">
+          <img
+            src="${c.imgPath}"
+            alt="${c.label}"
+            class="w-full h-full object-cover block"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+          />
+          <div style="display:none;" class="w-full h-full wire-box item-frame flex-col items-center justify-center p-2 text-center">
+            <span class="text-[11px] font-extrabold text-gray-200">[ ${c.label.toUpperCase()} ]</span>
+            <span class="text-[9px] text-gray-400 mt-1 break-all">${c.imgPath}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    const case1Items = [
+      { name: 'nekohelmet-12260', weight: 1, imgPath: 'images/items/nekohelmet-12260.png' },
+      { name: 'jellybunny-7023', weight: 2, imgPath: 'images/items/jellybunny-7023.png' },
+      { name: 'ionicdryer-20267', weight: 2, imgPath: 'images/items/ionicdryer-20267.png' },
+      { name: 'evileye-55536', weight: 2, imgPath: 'images/items/evileye-55536.png' },
+      { name: 'berrybox-45053', weight: 3, imgPath: 'images/items/berrybox-45053.png' },
+      { name: '2.2gram', weight: 12, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', weight: 16, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', weight: 20, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', weight: 22, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    const case2Items = [
+      { name: 'lightsword-100143', weight: 1, imgPath: 'images/items/lightsword-100143.png' },
+      { name: 'spicedwine-26444', weight: 2, imgPath: 'images/items/spicedwine-26444.png' },
+      { name: 'snakebox-6872', weight: 3, imgPath: 'images/items/snakebox-6872.png' },
+      { name: 'finepen-34671', weight: 3, imgPath: 'images/items/finepen-34671.png' },
+      { name: '2.2gram', weight: 13, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', weight: 16, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', weight: 20, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', weight: 22, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    const case3Items = [
+      { name: 'electricskull-8788', weight: 1, imgPath: 'images/items/electricskull-8788.png' },
+      { name: 'crystalball-8473', weight: 2, imgPath: 'images/items/crystalball-8473.png' },
+      { name: 'skullflower-3425', weight: 3, imgPath: 'images/items/skullflower-3425.png' },
+      { name: 'chillflame-271552', weight: 3, imgPath: 'images/items/chillflame-271552.png' },
+      { name: '2.2gram', weight: 15, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', weight: 18, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', weight: 19, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', weight: 19, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    const case4Items = [
+      { name: 'rarebird-4914', weight: 1, imgPath: 'images/items/rarebird-4914.png' },
+      { name: 'tamagadget-54445', weight: 2, imgPath: 'images/items/tamagadget-54445.png' },
+      { name: 'jackinthebox-88876', weight: 3, imgPath: 'images/items/jackinthebox-88876.png' },
+      { name: '2.2gram', weight: 18, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', weight: 20, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', weight: 18, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', weight: 18, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    const case5Items = [
+      { name: 'nekohelmet-5892', weight: 1, imgPath: 'images/items/nekohelmet-5892.png' },
+      { name: 'diamondring-6456', weight: 2, imgPath: 'images/items/diamondring-6456.png' },
+      { name: 'swagbag-96158', weight: 3, imgPath: 'images/items/swagbag-96158.png' },
+      { name: '2.2gram', weight: 20, imgPath: 'images/items/2.2gram.png' },
+      { name: '1.5gramm', weight: 20, imgPath: 'images/items/1.5gramm.png' },
+      { name: '1gramm', weight: 20, imgPath: 'images/items/1gramm.png' },
+      { name: '0.92gramm', weight: 17, imgPath: 'images/items/0.92gramm.png' },
+      { name: '0.55gramm', weight: 17, imgPath: 'images/items/0.55gramm.png' }
+    ];
+
+    function enrichItemWithPrice(item) {
+      const priceNum = getItemPriceNum(item.name, 0);
+      return {
+        ...item,
+        priceNum,
+        price: formatItemPrice(priceNum)
+      };
+    }
+
+    function getItemsForCase(caseObj) {
+      let list = case1Items;
+      if (caseObj && caseObj.id === 2) list = case2Items;
+      else if (caseObj && caseObj.id === 3) list = case3Items;
+      else if (caseObj && caseObj.id === 4) list = case4Items;
+      else if (caseObj && caseObj.id === 5) list = case5Items;
+      return list.map(enrichItemWithPrice);
+    }
+
+    function pickWeightedItem(items) {
+      const totalWeight = items.reduce((sum, item) => sum + (item.weight || 10), 0);
+      let roll = Math.random() * totalWeight;
+      for (const item of items) {
+        roll -= (item.weight || 10);
+        if (roll <= 0) return item;
+      }
+      return items[items.length - 1];
+    }
+
+    function renderItemVisual(item, compact = false) {
+      if (item.imgPath) {
+        return `
+          <div class="w-full h-full relative flex items-center justify-center bg-[#10141E]">
+            <img
+              src="${item.imgPath}"
+              alt="${item.name}"
+              class="w-full h-full object-cover block"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+            />
+            <div style="display:none;" class="w-full h-full flex-col items-center justify-center p-1 text-center">
+              <span class="${compact ? 'text-[8px]' : 'text-[9px]'} font-bold text-gray-200 leading-tight break-all">${item.name}</span>
+              ${compact ? '' : `<span class="text-[7px] text-gray-500 mt-0.5 break-all">${item.imgPath}</span>`}
+            </div>
+          </div>
+        `;
+      }
+      return `<span class="text-[9px] font-bold text-gray-200 p-1 text-center">[${item.name}]</span>`;
+    }
+
+    const ranksData = [
+      { name: 'Креветка', req: 'С первой ставки', rakeback: '0,15%', current: true },
+      { name: 'Краб', req: '500 GRAM', rakeback: '0,20%', current: false },
+      { name: 'Рыбка', req: '1 500 GRAM', rakeback: '0,30%', current: false },
+      { name: 'Осьминог', req: '5 000 GRAM', rakeback: '0,40%', current: false },
+      { name: 'Дельфин', req: '15 000 GRAM', rakeback: '0,50%', current: false },
+      { name: 'Акула', req: '40 000 GRAM', rakeback: '0,60%', current: false },
+      { name: 'Косатка', req: '100 000 GRAM', rakeback: '0,70%', current: false },
+      { name: 'Кит', req: '250 000 GRAM', rakeback: '0,80%', current: false },
+      { name: 'Мегалодон', req: '500 000 GRAM', rakeback: '0,85%', current: false },
+      { name: 'Посейдон', req: '1 000 000 GRAM', rakeback: '0,90%', current: false }
+    ];
+
+    // ==================== УТИЛИТЫ И НАВИГАЦИЯ ====================
+    function formatNum(num) {
+      return Number(num).toFixed(2).replace('.', ',');
+    }
+
+    function formatMultShort(num) {
+      const r = +Number(num).toFixed(2);
+      return String(r).replace('.', ',');
+    }
+
+    function updateBalanceUI() {
+      document.getElementById('balance-gram').textContent = formatNum(state.balance);
+      document.getElementById('balance-stars').textContent = Math.floor(state.balance * state.starsPerGram);
+      ['comet-header-bal', 'moon-header-bal', 'aero-header-bal', 'mine-header-bal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = `${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}`;
+      });
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function openDepositModal() {
+      document.getElementById('deposit-modal').classList.remove('hidden');
+      selectDepositMethod(state.depositMethod || 'stars');
+    }
+
+    function closeDepositModal() {
+      document.getElementById('deposit-modal').classList.add('hidden');
+    }
+
+    function selectDepositMethod(method) {
+      state.depositMethod = method;
+      const starsBtn = document.getElementById('method-stars-btn');
+      const gramBtn = document.getElementById('method-gram-btn');
+      const label = document.getElementById('deposit-input-label');
+      const input = document.getElementById('deposit-input');
+      const q1 = document.getElementById('quick-btn-1');
+      const q2 = document.getElementById('quick-btn-2');
+      const q3 = document.getElementById('quick-btn-3');
+
+      if (method === 'stars') {
+        starsBtn.className = 'dep-method py-2.5 px-3 rounded-xl bg-amber-500/15 border border-amber-400 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5';
+        gramBtn.className = 'dep-method py-2.5 px-3 rounded-xl bg-[#0B0D12] border border-[#262E40] text-gray-400 text-xs font-bold flex items-center justify-center gap-1.5';
+        label.textContent = 'Количество звёзд (Telegram Stars ★)';
+        input.value = 100;
+        q1.textContent = '50 ★';
+        q2.textContent = '100 ★';
+        q3.textContent = '500 ★';
+      } else {
+        gramBtn.className = 'dep-method py-2.5 px-3 rounded-xl bg-sky-500/15 border border-sky-400 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5';
+        starsBtn.className = 'dep-method py-2.5 px-3 rounded-xl bg-[#0B0D12] border border-[#262E40] text-gray-400 text-xs font-bold flex items-center justify-center gap-1.5';
+        label.textContent = 'Сумма пополнения (GRAMM)';
+        input.value = 10;
+        q1.textContent = '+5';
+        q2.textContent = '+25';
+        q3.textContent = '+100';
+      }
+      updateDepositConversionPreview();
+    }
+
+    function setQuickDeposit(val) {
+      document.getElementById('deposit-input').value = val;
+      updateDepositConversionPreview();
+    }
+
+    function updateDepositConversionPreview() {
+      const raw = parseFloat(document.getElementById('deposit-input').value) || 0;
+      const gramOut = document.getElementById('deposit-converted-gram');
+      const btn = document.getElementById('confirm-deposit-btn');
+
+      if (state.depositMethod === 'stars') {
+        const stars = Math.max(0, Math.floor(raw));
+        const convertedGram = +(stars / state.starsPerGram).toFixed(2);
+        gramOut.textContent = formatNum(convertedGram);
+        btn.className = 'w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-[#0B0D12] font-extrabold text-sm active:scale-98';
+        btn.textContent = `Оплатить ${stars} ★ → получить ${formatNum(convertedGram)} GRAMM`;
+      } else {
+        const gramVal = +raw.toFixed(2);
+        gramOut.textContent = formatNum(gramVal);
+        btn.className = 'w-full py-3 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 text-[#0B0D12] font-extrabold text-sm active:scale-98';
+        btn.textContent = `Пополнить на +${formatNum(gramVal)} GRAMM`;
+      }
+    }
+
+    function creditConvertedGram(gramAmount, sourceText) {
+      state.balance = +(state.balance + gramAmount).toFixed(2);
+      updateBalanceUI();
+      closeDepositModal();
+      showToast(`${sourceText} +${formatNum(gramAmount)} GRAMM зачислено!`);
+      const activeGames = ['game-comet', 'game-moon', 'game-aerodrome', 'game-mine'];
+      if (!activeGames.includes(state.screen)) {
+        renderScreen();
+      }
+    }
+
+    function confirmDeposit() {
+      const raw = parseFloat(document.getElementById('deposit-input').value) || 0;
+      if (raw <= 0) {
+        showToast('Введите сумму больше 0');
+        return;
+      }
+
+      if (state.depositMethod === 'stars') {
+        const stars = Math.floor(raw);
+        if (stars < 1) {
+          showToast('Минимум 1 звезда ★');
+          return;
+        }
+        const convertedGram = +(stars / state.starsPerGram).toFixed(2);
+        const tg = window.Telegram && window.Telegram.WebApp;
+
+        if (tg && typeof tg.openInvoice === 'function' && window.STARS_INVOICE_URL) {
+          tg.openInvoice(window.STARS_INVOICE_URL, (status) => {
+            if (status === 'paid') {
+              creditConvertedGram(convertedGram, `Оплачено ${stars} ★ →`);
+            } else if (status === 'cancelled') {
+              showToast('Оплата звёздами отменена');
+            } else {
+              showToast('Ошибка оплаты Stars: ' + status);
+            }
+          });
+        } else {
+          creditConvertedGram(convertedGram, `Зачислено ${stars} ★ →`);
+        }
+      } else {
+        creditConvertedGram(+raw.toFixed(2), 'Баланс пополнен:');
+      }
+    }
+
+    function stopAllMiniGames() {
+      stopCometEngine();
+      stopMoonEngine();
+      stopAeroEngine();
+      stopMineEngine();
+    }
+
+    function navigateTo(screenName, payload = null) {
+      stopAllMiniGames();
+      state.prevScreen = state.screen;
+      state.screen = screenName;
+      if (payload) {
+        state.selectedCase = payload;
+      }
+
+      const topLeftBtn = document.getElementById('top-left-btn');
+      topLeftBtn.textContent = screenName === 'home' ? '✕' : '<';
+
+      const mainTabs = ['inventory', 'rating', 'home', 'rewards', 'earn'];
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const navKey = btn.getAttribute('data-nav');
+        if (navKey === screenName) {
+          btn.className = 'nav-btn relative flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30 transition';
+        } else if (navKey === 'earn') {
+          btn.className = 'nav-btn relative flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 border border-amber-500/30 transition';
+        } else {
+          btn.className = 'nav-btn relative flex-1 py-1.5 rounded-full flex flex-col items-center justify-center text-[10px] font-medium text-gray-400 transition';
+        }
+      });
+
+      const bottomNav = document.getElementById('bottom-nav');
+      if (mainTabs.includes(screenName) || screenName === 'profile') {
+        bottomNav.classList.remove('hidden');
+      } else {
+        bottomNav.classList.add('hidden');
+      }
+
+      renderScreen();
+      document.getElementById('screen-container').scrollTop = 0;
+    }
+
+    // ==================== РЕНДЕРИНГ ЭКРАНОВ ====================
+    function renderScreen() {
+      const container = document.getElementById('screen-container');
+      switch (state.screen) {
+        case 'home':
+          container.innerHTML = renderHome();
+          break;
+        case 'case-detail':
+          container.innerHTML = renderCaseDetail();
+          break;
+        case 'game-comet':
+          container.innerHTML = renderGameComet();
+          initCometEngine();
+          break;
+        case 'game-moon':
+          container.innerHTML = renderGameMoon();
+          initMoonEngine();
+          break;
+        case 'game-aerodrome':
+          container.innerHTML = renderGameAerodrome();
+          initAeroEngine();
+          break;
+        case 'game-mine':
+          container.innerHTML = renderGameMine();
+          initMineEngine();
+          break;
+        case 'inventory':
+          container.innerHTML = renderInventory();
+          break;
+        case 'rating':
+          container.innerHTML = renderRating();
+          break;
+        case 'rewards':
+          container.innerHTML = renderRewards();
+          break;
+        case 'earn':
+          container.innerHTML = renderEarn();
+          break;
+        case 'profile':
+          container.innerHTML = renderProfile();
+          break;
+        default:
+          container.innerHTML = renderHome();
+      }
+    }
+
+    // -------------------- ЭКРАН 1: ГЛАВНАЯ --------------------
+    function renderHome() {
+      return `
+        <section class="bg-[#141821] border border-[#283145] rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-11 h-11 rounded-xl wire-box item-frame flex flex-col items-center justify-center text-[8px] font-bold text-gray-200 text-center leading-tight">
+                <span>[ LIVE ]</span>
+                <span class="text-gray-400">ДРОПЫ</span>
+              </div>
+              <div>
+                <div class="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.2 rounded-full bg-[#1E2433] border border-[#323C52] text-gray-200 text-[9px] font-bold">● Live</span>
+                  <span>В сети: <strong id="live-online-count" class="text-white">${state.onlineUsers}</strong></span>
+                </div>
+                <div class="text-[11px] text-gray-400 mt-0.5">Открытия кейсов в реальном времени</div>
+              </div>
+            </div>
+            <div class="text-right text-[10px] leading-snug">
+              <div class="text-gray-400">Последний дроп:</div>
+              <div class="text-white font-semibold">
+                <span id="live-last-user">${state.liveDrops[0] ? state.liveDrops[0].user : 'ace_high'}</span>,
+                <span id="live-last-price" class="text-sky-400">${state.liveDrops[0] ? state.liveDrops[0].item.price : '1,50'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="live-drops-strip" class="grid grid-cols-6 gap-1.5 pt-0.5">
+            ${state.liveDrops.slice(0, 6).map(d => `
+              <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-1 flex flex-col items-center text-center overflow-hidden">
+                <div class="w-full aspect-square rounded-lg wire-box item-frame overflow-hidden flex items-center justify-center">
+                  ${renderItemVisual(d.item, true)}
+                </div>
+                <div class="w-full text-[8px] font-bold text-gray-200 truncate mt-1 px-0.5">${d.user}</div>
+                <div class="text-[8px] font-extrabold text-sky-400 leading-none pb-0.5">${d.item.price}</div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-white">Мини-игры</h2>
+            <span class="text-[10px] text-gray-400 font-semibold">4 игры</span>
+          </div>
+
+          <button onclick="navigateTo('game-mine')" class="w-full text-left bg-[#141821] border border-[#283145] rounded-2xl p-3.5 relative overflow-hidden active:scale-99 transition shadow-md">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="px-2 py-0.5 rounded-full bg-[#1E2433] text-gray-200 text-[10px] font-bold">Кирка • 150</span>
+              <span class="text-base">⛏️</span>
+            </div>
+            <div class="flex items-end justify-between">
+              <div>
+                <div class="text-[10px] text-gray-400 font-semibold">Барабан и спуск</div>
+                <div class="text-base font-extrabold text-white">ШАХТА</div>
+              </div>
+              <span class="px-3 py-1.5 rounded-xl bg-[#1E2433] border border-[#323C52] text-[10px] font-extrabold text-white">
+                ИГРАТЬ ▶
+              </span>
+            </div>
+          </button>
+
+          <button onclick="navigateTo('game-comet')" class="w-full text-left bg-[#141821] border border-[#283145] rounded-2xl p-3.5 relative overflow-hidden active:scale-99 transition shadow-md">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="px-2 py-0.5 rounded-full bg-[#1E2433] text-gray-200 text-[10px] font-bold">10 сек</span>
+              <span class="text-base font-extrabold text-white">19.80×</span>
+            </div>
+            <div class="flex items-end justify-between">
+              <div>
+                <div class="text-[10px] text-gray-400 font-semibold">Полёт и взрыв</div>
+                <div class="text-base font-extrabold text-white">КОМЕТА</div>
+              </div>
+              <span class="px-3 py-1.5 rounded-xl bg-[#1E2433] border border-[#323C52] text-[10px] font-extrabold text-white">
+                ИГРАТЬ ▶
+              </span>
+            </div>
+          </button>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="navigateTo('game-moon')" class="text-left bg-[#141821] border border-[#283145] rounded-2xl p-3 flex flex-col justify-between h-28 active:scale-98 transition shadow-md">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold text-gray-400">ПРЫЖКИ</span>
+                <span class="text-base">🧑‍🚀</span>
+              </div>
+              <div>
+                <div class="text-[10px] text-gray-400 font-semibold">Платформы</div>
+                <div class="text-sm font-extrabold text-white mt-0.5">MOON JUMP</div>
+              </div>
+            </button>
+
+            <button onclick="navigateTo('game-aerodrome')" class="text-left bg-[#141821] border border-[#283145] rounded-2xl p-3 flex flex-col justify-between h-28 active:scale-98 transition shadow-md">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold text-gray-400">ПОЛЁТ</span>
+                <span class="text-base">✈️</span>
+              </div>
+              <div>
+                <div class="text-[10px] text-gray-400 font-semibold">Лови монеты в полёте</div>
+                <div class="text-sm font-extrabold text-white mt-0.5">АЭРОДРОМ</div>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <section class="space-y-2.5 pt-1">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-white">Кейсы</h2>
+            <span class="text-[11px] text-gray-400">Всего: ${casesData.length}</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            ${casesData.map(c => `
+              <button onclick='openCase(${JSON.stringify(c)})' class="bg-[#141821] border border-[#283145] hover:border-sky-400/50 rounded-2xl overflow-hidden flex flex-col justify-between text-left relative active:scale-97 transition shadow-md">
+                <div class="w-full aspect-square case-art-card relative overflow-hidden">
+                  ${renderCaseCoverArt(c)}
+                </div>
+                <div class="flex items-center justify-between w-full px-2.5 py-2 bg-[#141821] border-t border-[#22293A]">
+                  <span class="text-xs font-bold text-white truncate pr-1">${c.label}</span>
+                  <span class="text-xs font-extrabold text-sky-400 shrink-0 flex items-center gap-1">
+                    ${c.price > 0 ? gemIcon('w-3.5 h-3.5') + ' ' + String(c.price).replace('.', ',') : c.sub}
+                  </span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function openCase(caseObj) {
+      navigateTo('case-detail', caseObj);
+    }
+
+    // -------------------- ЭКРАН 2: ВНУТРИ КЕЙСА --------------------
+    function renderCaseDetail() {
+      const c = state.selectedCase || casesData[0];
+      const items = getItemsForCase(c);
+      const totalCost = c.price * state.caseMultiplier;
+      const canAfford = state.balance >= totalCost;
+
+      return `
+        <div class="flex items-center justify-between">
+          <button onclick="navigateTo('home')" class="w-9 h-9 rounded-xl bg-[#141821] border border-[#262E40] flex items-center justify-center text-sm font-bold text-white active:scale-95">
+            &lt;
+          </button>
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg overflow-hidden border border-[#283145] shrink-0">
+              ${renderCaseCoverArt(c)}
+            </div>
+            <div>
+              <div class="text-sm font-extrabold text-white leading-tight">${c.label}</div>
+              <div class="text-[10px] text-gray-400">${c.sub}</div>
+            </div>
+          </div>
+          <button onclick="state.soundEnabled = !state.soundEnabled; showToast('Звук: ' + (state.soundEnabled ? 'ВКЛ' : 'ВЫКЛ'))" class="w-9 h-9 rounded-xl bg-[#141821] border border-[#262E40] flex items-center justify-center text-[10px] font-bold text-gray-300 active:scale-95">
+            [ЗВУК]
+          </button>
+        </div>
+
+        <div id="roulette-viewport" class="bg-[#141821] border border-[#283145] rounded-2xl p-3 relative overflow-hidden">
+          <div class="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-sky-400 z-20 shadow-[0_0_12px_#38bdf8]"></div>
+          <div class="text-[9px] text-center text-gray-400 mb-1.5 uppercase tracking-wider">[ ЛЕНТА РУЛЕТКИ ]</div>
+          <div class="overflow-hidden w-full">
+            <div id="case-roulette-track" class="flex gap-2.5 py-1" style="transform: translateX(0px);">
+              ${Array.from({ length: 12 }).map((_, idx) => {
+                const item = items[idx % items.length];
+                return `
+                  <div class="w-[105px] h-[105px] rounded-xl wire-box item-frame overflow-hidden relative flex flex-col items-center justify-center shrink-0">
+                    ${renderItemVisual(item, true)}
+                    <span class="absolute bottom-1 px-1.5 py-0.2 rounded bg-black/75 text-[9px] text-sky-400 font-bold">${item.price}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-5 gap-1.5 bg-[#141821] border border-[#262E40] rounded-2xl p-1.5">
+          ${[1, 2, 3, 5, 10].map(m => `
+            <button onclick="setCaseMultiplier(${m})" class="py-2 rounded-xl text-xs font-extrabold transition ${
+              state.caseMultiplier === m
+                ? 'bg-sky-500/20 border border-sky-400 text-sky-300'
+                : 'text-gray-400 hover:text-white'
+            }">
+              ×${m}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="flex justify-center">
+          <button onclick="toggleFastOpen()" class="px-4 py-1.5 rounded-full border text-xs font-bold transition ${
+            state.fastOpen
+              ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+              : 'bg-[#141821] border-[#2B3448] text-gray-300'
+          }">
+            ⚡ Быстрое открытие: ${state.fastOpen ? 'ВКЛ' : 'ВЫКЛ'}
+          </button>
+        </div>
+
+        ${canAfford || c.price === 0 ? `
+          <button id="open-case-btn" onclick="spinCase(${totalCost})" ${state.isSpinning ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-blue-600 text-white font-extrabold text-sm shadow-lg active:scale-98 disabled:opacity-60 flex items-center justify-center gap-1.5">
+            ${state.isSpinning ? 'Крутим рулетку...' : (c.price === 0 ? 'Открыть бесплатно' : 'Открыть за ' + gemIcon('w-4 h-4') + ' ' + formatNum(totalCost))}
+          </button>
+        ` : `
+          <button onclick="openDepositModal()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-blue-600 text-white font-extrabold text-sm shadow-lg active:scale-98 flex items-center justify-center gap-1.5">
+            Пополнить баланс (не хватает ${gemIcon('w-4 h-4')} ${formatNum(totalCost - state.balance)})
+          </button>
+        `}
+
+        <section class="space-y-2.5 pt-2">
+          <h3 class="text-base font-extrabold text-white">Что внутри</h3>
+          <div class="grid grid-cols-4 gap-2">
+            ${items.map(item => `
+              <div class="flex flex-col items-center">
+                <div class="w-full aspect-square rounded-xl wire-box item-frame overflow-hidden flex flex-col items-center justify-center text-center">
+                  ${renderItemVisual(item, false)}
+                </div>
+                <div class="text-[10px] font-bold text-sky-400 mt-1 flex items-center gap-1">${gemIcon('w-3 h-3')} ${item.price}</div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function setCaseMultiplier(m) {
+      state.caseMultiplier = m;
+      renderScreen();
+    }
+
+    function toggleFastOpen() {
+      state.fastOpen = !state.fastOpen;
+      renderScreen();
+    }
+
+    function spinCase(cost) {
+      if (state.isSpinning) return;
+
+      if (cost > 0) {
+        if (state.balance < cost) {
+          openDepositModal();
+          return;
+        }
+        state.balance = +(state.balance - cost).toFixed(2);
+        updateBalanceUI();
+      }
+
+      const c = state.selectedCase || casesData[0];
+      const items = getItemsForCase(c);
+      const count = state.caseMultiplier || 1;
+      const wonItems = [];
+      for (let i = 0; i < count; i++) {
+        wonItems.push(pickWeightedItem(items));
+      }
+
+      const processRewards = () => {
+        let addedGram = 0;
+        let addedNftCount = 0;
+
+        wonItems.forEach(w => {
+          const isGram = /gram/i.test(w.name);
+          const myNick = state.incognito ? 'Скрытый' : (state.tgUser.name || 'Вы');
+          pushLiveDrop(myNick, w, c.label);
+
+          if (isGram) {
+            addedGram = +(addedGram + w.priceNum).toFixed(2);
+          } else {
+            addedNftCount++;
+            state.inventory.unshift({
+              name: w.name,
+              price: w.price,
+              caseName: c.label,
+              imgPath: w.imgPath || ''
+            });
+          }
+        });
+
+        if (addedGram > 0) {
+          state.balance = +(state.balance + addedGram).toFixed(2);
+          updateBalanceUI();
+        }
+
+        if (wonItems.length === 1) {
+          const single = wonItems[0];
+          const isGram = /gram/i.test(single.name);
+          if (isGram) {
+            showToast(`Выпало ${single.price} GRAM — сразу зачислено на баланс!`);
+          } else {
+            showToast(`Выпал предмет: ${single.name} (${single.price} GRAM) — добавлен в Инвентарь!`);
+          }
+        } else {
+          const parts = [];
+          if (addedGram > 0) parts.push(`+${formatNum(addedGram)} GRAM на баланс`);
+          if (addedNftCount > 0) parts.push(`${addedNftCount} шт. в Инвентарь`);
+          showToast(`Открыто ×${wonItems.length}: ${parts.join(' и ')}!`);
+        }
+      };
+
+      const track = document.getElementById('case-roulette-track');
+      const viewport = document.getElementById('roulette-viewport');
+      const openBtn = document.getElementById('open-case-btn');
+
+      if (!track || !viewport) {
+        processRewards();
+        renderScreen();
+        return;
+      }
+
+      state.isSpinning = true;
+      if (openBtn) {
+        openBtn.disabled = true;
+        openBtn.textContent = 'Крутим рулетку...';
+      }
+
+      const mainWinItem = wonItems[0];
+      const totalCards = 40;
+      const winIndex = 33;
+      const reelCards = [];
+
+      for (let i = 0; i < totalCards; i++) {
+        if (i === winIndex) {
+          reelCards.push(mainWinItem);
+        } else {
+          const rndItem = items[Math.floor(Math.random() * items.length)];
+          reelCards.push(rndItem);
+        }
+      }
+
+      track.classList.remove('roulette-track', 'roulette-track-fast');
+      track.style.transition = 'none';
+      track.style.transform = 'translateX(0px)';
+
+      track.innerHTML = reelCards.map((item, idx) => `
+        <div id="reel-card-${idx}" class="w-[105px] h-[105px] rounded-xl wire-box item-frame overflow-hidden relative flex flex-col items-center justify-center shrink-0 transition-all">
+          ${renderItemVisual(item, true)}
+          <span class="absolute bottom-1 px-1.5 py-0.2 rounded bg-black/75 text-[9px] text-sky-400 font-bold">${item.price}</span>
+        </div>
+      `).join('');
+
+      void track.offsetWidth;
+
+      const cardStep = 115;
+      const trackContainerWidth = track.parentElement.clientWidth;
+      const jitter = Math.floor(Math.random() * 52) - 26;
+      const targetOffset = (winIndex * cardStep) + 52.5 - (trackContainerWidth / 2) + jitter;
+
+      const durationMs = state.fastOpen ? 780 : 3450;
+      track.style.transition = '';
+      track.classList.add(state.fastOpen ? 'roulette-track-fast' : 'roulette-track');
+      track.style.transform = `translateX(-${Math.max(0, targetOffset)}px)`;
+
+      clearTimeout(window._spinTimer);
+      window._spinTimer = setTimeout(() => {
+        const winCard = document.getElementById(`reel-card-${winIndex}`);
+        if (winCard) {
+          winCard.classList.add('win-card-highlight');
+        }
+
+        processRewards();
+        state.isSpinning = false;
+
+        if (openBtn) {
+          openBtn.disabled = false;
+          openBtn.innerHTML = c.price === 0
+            ? 'Открыть бесплатно'
+            : 'Открыть за ' + gemIcon('w-4 h-4') + ' ' + formatNum(cost);
+        }
+      }, durationMs);
+    }
+
+    // =========================================================================
+    // ======== ИГРА 0: ШАХТА (БАРАБАН С КИРКОЙ, СПУСК И ДОБЫЧА В ШАХТЕ) ========
+    // =========================================================================
+    const mineGame = {
+      mode: 'drum',
+      emptyStreak: 0,
+      maxEmptyStreak: 7,
+      drumSpinning: false,
+      drumAngle: 0,
+      drumSpeed: 0,
+      drumTargetAngle: 0,
+      drumWonPickaxe: false,
+      durability: 150,
+      maxDurability: 150,
+      collected: 0,
+      lastLootValue: 0,
+      grid: [],
+      miner: { col: 4, row: 0, x: 0, y: 0, swing: 0, hitCooldown: 0 },
+      popups: [],
+      particles: [],
+      digTimer: 0,
+      rafId: null
+    };
+
+    function renderGameMine() {
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white active:scale-95">&lt;</button>
+            <span class="text-base font-extrabold text-white tracking-wide">ШАХТА</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="mine-sound-btn" onclick="toggleGameSoundBtn('mine-sound-btn')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+              ${state.soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <div id="mine-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-sky-400 flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#141821] border border-[#283145] rounded-2xl px-3 py-2 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-lg bg-[#1E2433] border border-[#2E374C] text-[11px] font-bold text-gray-200">
+              ${mineGame.mode === 'drum' ? 'Шахта' : 'Серебряная'}
+            </span>
+          </div>
+          <div class="text-xs font-bold text-gray-300 flex items-center gap-1.5">
+            <span>Собрано</span>
+            <span id="mine-collected-top" class="text-sky-400 font-extrabold flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${mineGame.collected > 0 ? formatNum(mineGame.collected) : '0'}
+            </span>
+          </div>
+        </div>
+
+        <div id="mine-stage-box" class="h-[340px] rounded-2xl border border-[#283145] bg-[#0B0E14] relative overflow-hidden select-none">
+          <canvas id="mine-canvas" class="w-full h-full block"></canvas>
+
+          <button id="mine-skip-btn" onclick="skipMineDigging()" class="${mineGame.mode === 'digging' ? '' : 'hidden'} absolute bottom-3 right-3 px-3.5 py-1.5 rounded-xl bg-[#181D29]/95 border border-[#323C52] text-xs font-extrabold text-gray-200 shadow-lg active:scale-95">
+            Пропустить
+          </button>
+
+          <div id="mine-result-banner" class="hidden absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[1px] px-4">
+            <div class="w-full max-w-[250px] rounded-2xl bg-[#161A24]/95 border border-[#475569] p-4 text-center space-y-2 shadow-2xl">
+              <div class="text-xs font-bold text-gray-300">Добыто</div>
+              <div id="mine-result-amount" class="text-3xl font-black text-sky-400 flex items-center justify-center gap-1.5">
+                ${gemIcon('w-6 h-6')} 0,2
+              </div>
+              <div id="mine-result-sub" class="text-xs font-semibold text-gray-400">×0,4</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="mine-streak-row" class="flex items-center justify-between gap-2 px-0.5 ${mineGame.mode === 'drum' ? '' : 'hidden'}">
+          <div id="mine-streak-dots" class="flex items-center gap-1"></div>
+          <div id="mine-streak-text" class="text-[11px] font-semibold text-gray-300 text-right truncate">
+            Пустых подряд: ${mineGame.emptyStreak} из ${mineGame.maxEmptyStreak}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="mine-buy-pick-btn" onclick="buyMinePickaxe()" class="py-3 px-3 rounded-2xl bg-[#141821] border border-[#2B3448] hover:border-gray-400 text-xs font-extrabold text-white flex items-center justify-center gap-1.5 active:scale-98 transition">
+            <span>⛏️ Купить кирку</span>
+          </button>
+
+          <button id="mine-spin-btn" onclick="handleMinePrimaryAction()" class="py-3 px-3 rounded-2xl bg-sky-100 hover:bg-white text-[#0B0D12] font-black text-xs flex items-center justify-center gap-1.5 shadow-lg active:scale-98 transition">
+            <span>Крутить</span>
+            ${gemIcon('w-3.5 h-3.5')}
+            <span id="mine-spin-cost">${formatNum(state.mineBet)}</span>
+          </button>
+        </div>
+
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-2.5 flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-gray-300 pl-1">Ставка</span>
+          <div class="flex items-center gap-1.5">
+            <button onclick="changeMineBet(-0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">-</button>
+            <div class="px-2.5 py-1.5 rounded-lg bg-[#0B0D12] border border-[#262E40] text-xs font-extrabold text-white min-w-[74px] text-center flex items-center justify-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} <span id="mine-bet-display">${formatNum(state.mineBet)}</span>
+            </div>
+            <button onclick="changeMineBet(0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">+</button>
+            <div class="flex items-center gap-1.5 pl-1">
+              <span class="text-[11px] font-bold text-gray-300">Турбо</span>
+              <button id="mine-turbo-btn" onclick="toggleMineTurbo()" class="w-10 h-5 rounded-full p-0.5 transition ${state.mineTurbo ? 'bg-sky-400' : 'bg-[#262E40]'}">
+                <div id="mine-turbo-dot" class="w-4 h-4 rounded-full bg-white transition transform ${state.mineTurbo ? 'translate-x-5' : 'translate-x-0'}"></div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-center text-[11px] text-gray-400 leading-snug pt-0.5">
+          Барабан даёт кирку или пусто. Кирка падает в шахту.
+        </div>
+      `;
+    }
+
+    function updateMineStreakUI() {
+      const dotsEl = document.getElementById('mine-streak-dots');
+      const txtEl = document.getElementById('mine-streak-text');
+      if (dotsEl) {
+        dotsEl.innerHTML = Array.from({ length: mineGame.maxEmptyStreak }).map((_, idx) => {
+          const active = idx < mineGame.emptyStreak;
+          return `<span class="w-2.5 h-2.5 rounded-full inline-block ${active ? 'bg-amber-400' : 'bg-[#262E40] border border-[#3B465E]'}"></span>`;
+        }).join('');
+      }
+      if (txtEl) {
+        if (mineGame.emptyStreak >= mineGame.maxEmptyStreak) {
+          txtEl.textContent = `После ${mineGame.maxEmptyStreak} пустых спинов подряд кирка выпадет наверняка`;
+        } else {
+          txtEl.textContent = `Пустых подряд: ${mineGame.emptyStreak} из ${mineGame.maxEmptyStreak}`;
+        }
+      }
+    }
+
+    function updateMineCollectedTop() {
+      const el = document.getElementById('mine-collected-top');
+      if (el) {
+        const valText = mineGame.collected > 0 ? formatNum(mineGame.collected) : '0';
+        el.innerHTML = `${gemIcon('w-3.5 h-3.5')} ${valText}`;
+      }
+    }
+
+    function changeMineBet(delta) {
+      if (mineGame.mode === 'digging' || mineGame.drumSpinning) return;
+      state.mineBet = Math.max(0.1, +(state.mineBet + delta).toFixed(2));
+      const disp = document.getElementById('mine-bet-display');
+      const cost = document.getElementById('mine-spin-cost');
+      if (disp) disp.textContent = formatNum(state.mineBet);
+      if (cost) cost.textContent = formatNum(state.mineBet);
+    }
+
+    function toggleMineTurbo() {
+      state.mineTurbo = !state.mineTurbo;
+      const btn = document.getElementById('mine-turbo-btn');
+      const dot = document.getElementById('mine-turbo-dot');
+      if (btn) btn.className = `w-10 h-5 rounded-full p-0.5 transition ${state.mineTurbo ? 'bg-sky-400' : 'bg-[#262E40]'}`;
+      if (dot) dot.className = `w-4 h-4 rounded-full bg-white transition transform ${state.mineTurbo ? 'translate-x-5' : 'translate-x-0'}`;
+    }
+
+    function buyMinePickaxe() {
+      if (mineGame.mode === 'digging' || mineGame.drumSpinning) return;
+      const pickPrice = +(state.mineBet * 2).toFixed(2);
+      if (state.balance < pickPrice) {
+        openDepositModal();
+        return;
+      }
+      state.balance = +(state.balance - pickPrice).toFixed(2);
+      updateBalanceUI();
+      playGameSound('jump');
+      startMineDiggingPhase(pickPrice);
+    }
+
+    function handleMinePrimaryAction() {
+      if (mineGame.drumSpinning || mineGame.mode === 'digging') return;
+      if (state.balance < state.mineBet) {
+        openDepositModal();
+        return;
+      }
+
+      state.balance = +(state.balance - state.mineBet).toFixed(2);
+      updateBalanceUI();
+
+      const banner = document.getElementById('mine-result-banner');
+      if (banner) banner.classList.add('hidden');
+
+      mineGame.mode = 'drum';
+      mineGame.drumSpinning = true;
+
+      const guaranteedPick = mineGame.emptyStreak >= mineGame.maxEmptyStreak;
+      const winPick = guaranteedPick ? true : (Math.random() < 0.36);
+      mineGame.drumWonPickaxe = winPick;
+
+      const baseTurns = state.mineTurbo ? 2 : 4;
+      const targetSector = winPick ? 0 : 1;
+      const currentMod = ((mineGame.drumAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const desiredMod = targetSector === 0 ? 0 : Math.PI;
+      let delta = desiredMod - currentMod;
+      if (delta <= 0) delta += Math.PI * 2;
+
+      mineGame.drumTargetAngle = mineGame.drumAngle + baseTurns * Math.PI * 2 + delta;
+      mineGame.drumSpeed = state.mineTurbo ? 0.32 : 0.22;
+      playGameSound('launch');
+    }
+
+    function buildMineGrid(cols = 9, rows = 14) {
+      const grid = [];
+      for (let r = 0; r < rows; r++) {
+        const rowArr = [];
+        for (let c = 0; c < cols; c++) {
+          const isStone = (r + c) % 3 === 0 || (r > 3 && Math.random() < 0.26);
+          const hasLoot = Math.random() < 0.22;
+          rowArr.push({
+            broken: false,
+            isStone,
+            loot: hasLoot ? 0.01 : 0,
+            hp: isStone ? 2 : 1
+          });
+        }
+        grid.push(rowArr);
+      }
+      return grid;
+    }
+
+    function startMineDiggingPhase(betUsed) {
+      mineGame.mode = 'digging';
+      mineGame.emptyStreak = 0;
+      mineGame.maxDurability = 150;
+      mineGame.durability = 150;
+      mineGame.collected = 0;
+      mineGame.grid = buildMineGrid(9, 16);
+      mineGame.miner = { col: 4, row: 0, x: 0, y: 0, swing: 0, hitCooldown: 0 };
+      mineGame.popups = [];
+      mineGame.particles = [];
+      mineGame.digTimer = 0;
+
+      const multFactor = +(0.25 + Math.random() * 0.45).toFixed(1);
+      mineGame.lastLootValue = +(Math.max(0.1, betUsed * multFactor)).toFixed(2);
+
+      updateMineStreakUI();
+      updateMineCollectedTop();
+
+      const streakRow = document.getElementById('mine-streak-row');
+      const skipBtn = document.getElementById('mine-skip-btn');
+      const banner = document.getElementById('mine-result-banner');
+      if (streakRow) streakRow.classList.add('hidden');
+      if (skipBtn) skipBtn.classList.remove('hidden');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    function skipMineDigging() {
+      if (mineGame.mode !== 'digging') return;
+      finishMineDigging();
+    }
+
+    function finishMineDigging() {
+      if (mineGame.mode !== 'digging') return;
+      mineGame.mode = 'finished';
+      mineGame.durability = 0;
+
+      const finalPayout = +(Math.max(mineGame.collected, mineGame.lastLootValue)).toFixed(2);
+      mineGame.collected = finalPayout;
+      state.balance = +(state.balance + finalPayout).toFixed(2);
+      updateBalanceUI();
+      updateMineCollectedTop();
+      playGameSound('cashout');
+
+      const skipBtn = document.getElementById('mine-skip-btn');
+      const streakRow = document.getElementById('mine-streak-row');
+      const banner = document.getElementById('mine-result-banner');
+      const amountEl = document.getElementById('mine-result-amount');
+      const subEl = document.getElementById('mine-result-sub');
+
+      if (skipBtn) skipBtn.classList.add('hidden');
+      if (streakRow) streakRow.classList.remove('hidden');
+      updateMineStreakUI();
+
+      if (banner) banner.classList.remove('hidden');
+      if (amountEl) {
+        amountEl.innerHTML = `${gemIcon('w-6 h-6')} ${formatNum(finalPayout)}`;
+      }
+      if (subEl) {
+        const ratio = +(finalPayout / Math.max(0.1, state.mineBet)).toFixed(1);
+        subEl.textContent = `×${ratio}`;
+      }
+    }
+
+    function initMineEngine() {
+      stopMineEngine();
+      const canvas = document.getElementById('mine-canvas');
+      if (!canvas) return;
+
+      updateMineStreakUI();
+      updateMineCollectedTop();
+
+      const loop = (now) => {
+        if (state.screen !== 'game-mine') {
+          stopMineEngine();
+          return;
+        }
+        const cvs = document.getElementById('mine-canvas');
+        if (!cvs) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const tw = Math.floor(rect.width * dpr);
+          const th = Math.floor(rect.height * dpr);
+          if (cvs.width !== tw || cvs.height !== th) {
+            cvs.width = tw;
+            cvs.height = th;
+          }
+        }
+
+        const ctx = cvs.getContext('2d');
+        const W = cvs.width / dpr;
+        const H = cvs.height / dpr;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const horizonY = H * 0.56;
+
+        const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+        sky.addColorStop(0, '#1C2433');
+        sky.addColorStop(0.65, '#2A3548');
+        sky.addColorStop(1, '#1E2532');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, horizonY);
+
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+        ctx.beginPath();
+        ctx.arc(46, 30, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#18202E';
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(0, 75);
+        ctx.lineTo(65, 42);
+        ctx.lineTo(135, 84);
+        ctx.lineTo(220, 48);
+        ctx.lineTo(310, 82);
+        ctx.lineTo(W, 56);
+        ctx.lineTo(W, horizonY);
+        ctx.closePath();
+        ctx.fill();
+
+        drawMineCabin(ctx, 8, horizonY - 58);
+        drawMineHopper(ctx, W - 78, horizonY - 46);
+
+        const wheelCx = W * 0.5;
+        const wheelCy = horizonY - 76;
+        const wheelR = 54;
+        drawMineDrum(ctx, wheelCx, wheelCy, wheelR, now);
+
+        ctx.fillStyle = '#14171F';
+        ctx.fillRect(0, horizonY, W, H - horizonY);
+
+        const cols = 9;
+        const cellW = W / cols;
+        const cellH = 26;
+
+        if (mineGame.mode === 'drum' || mineGame.mode === 'finished') {
+          const rowsCount = Math.ceil((H - horizonY) / cellH) + 1;
+          for (let r = 0; r < rowsCount; r++) {
+            for (let c = 0; c < cols; c++) {
+              const bx = c * cellW;
+              const by = horizonY + r * cellH;
+              const isDark = (r + c) % 2 === 0;
+              ctx.fillStyle = isDark ? '#3A2E27' : '#322B29';
+              ctx.fillRect(bx, by, cellW - 1, cellH - 1);
+
+              ctx.fillStyle = 'rgba(255,255,255,0.04)';
+              ctx.fillRect(bx + 4, by + 4, 6, 4);
+              ctx.fillRect(bx + cellW - 12, by + cellH - 9, 5, 3);
+            }
+          }
+        } else if (mineGame.mode === 'digging') {
+          const scrollY = Math.max(0, (mineGame.miner.row - 4) * cellH);
+          for (let r = 0; r < mineGame.grid.length; r++) {
+            for (let c = 0; c < cols; c++) {
+              const cell = mineGame.grid[r][c];
+              const bx = c * cellW;
+              const by = horizonY + r * cellH - scrollY;
+              if (by + cellH < horizonY - 10 || by > H + 10) continue;
+
+              if (cell.broken) {
+                ctx.fillStyle = '#10131A';
+                ctx.fillRect(bx, by, cellW, cellH);
+              } else {
+                ctx.fillStyle = (r + c) % 2 === 0 ? '#46362C' : '#353136';
+                ctx.fillRect(bx, by, cellW - 1, cellH - 1);
+                ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(bx + 0.5, by + 0.5, cellW - 2, cellH - 2);
+              }
+            }
+          }
+
+          mineGame.digTimer++;
+          const stepInterval = state.mineTurbo ? 5 : 10;
+          if (mineGame.digTimer % stepInterval === 0 && mineGame.durability > 0) {
+            const m = mineGame.miner;
+            const curRow = Math.min(mineGame.grid.length - 1, m.row);
+            const curCell = mineGame.grid[curRow][m.col];
+
+            if (curCell && !curCell.broken) {
+              curCell.hp--;
+              m.swing = 1.0;
+              mineGame.durability = Math.max(0, mineGame.durability - (state.mineTurbo ? 5 : 3));
+
+              if (curCell.hp <= 0) {
+                curCell.broken = true;
+                const px = m.col * cellW + cellW / 2;
+                const py = horizonY + curRow * cellH - scrollY + cellH / 2;
+                if (curCell.loot > 0) {
+                  mineGame.collected = +(mineGame.collected + curCell.loot).toFixed(2);
+                  updateMineCollectedTop();
+                  playGameSound('coin');
+                  mineGame.popups.push({
+                    x: px + (Math.random() - 0.5) * 18,
+                    y: py,
+                    text: `+${formatNum(curCell.loot)}`,
+                    alpha: 1
+                  });
+                }
+                for (let k = 0; k < 5; k++) {
+                  mineGame.particles.push({
+                    x: px,
+                    y: py,
+                    vx: (Math.random() - 0.5) * 3.5,
+                    vy: (Math.random() - 0.5) * 3.5,
+                    alpha: 1
+                  });
+                }
+              }
+            }
+
+            if (!curCell || curCell.broken) {
+              if (m.row + 1 < mineGame.grid.length) {
+                m.row++;
+                const shift = Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+                m.col = Math.max(0, Math.min(cols - 1, m.col + shift));
+              } else {
+                mineGame.grid.push(...buildMineGrid(cols, 6));
+                m.row++;
+              }
+            }
+
+            if (mineGame.durability <= 0) {
+              finishMineDigging();
+            }
+          }
+
+          const m = mineGame.miner;
+          m.swing = Math.max(0, m.swing - 0.12);
+          const mx = m.col * cellW + cellW / 2;
+          const my = Math.min(H - 22, horizonY + m.row * cellH - scrollY + cellH / 2);
+
+          drawFallingPickaxe(ctx, mx, my, m.swing, mineGame.durability);
+
+          for (let i = mineGame.popups.length - 1; i >= 0; i--) {
+            const pop = mineGame.popups[i];
+            pop.y -= 1.1;
+            pop.alpha -= 0.025;
+            if (pop.alpha <= 0) {
+              mineGame.popups.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = pop.alpha;
+            ctx.font = '800 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#090B10';
+            ctx.lineWidth = 3;
+            ctx.strokeText(pop.text, pop.x, pop.y);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillText(pop.text, pop.x, pop.y);
+            ctx.restore();
+          }
+
+          for (let i = mineGame.particles.length - 1; i >= 0; i--) {
+            const pt = mineGame.particles[i];
+            pt.x += pt.vx;
+            pt.y += pt.vy;
+            pt.alpha -= 0.04;
+            if (pt.alpha <= 0) {
+              mineGame.particles.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = pt.alpha;
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+        mineGame.rafId = requestAnimationFrame(loop);
+      };
+
+      mineGame.rafId = requestAnimationFrame(loop);
+    }
+
+    function drawMineCabin(ctx, x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#2B221E';
+      ctx.fillRect(4, 14, 52, 44);
+      ctx.fillStyle = '#1E2430';
+      ctx.beginPath();
+      ctx.moveTo(0, 16);
+      ctx.lineTo(30, 0);
+      ctx.lineTo(60, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(14, 24, 12, 10);
+      ctx.fillStyle = '#1C1917';
+      ctx.fillRect(36, 28, 12, 30);
+      ctx.restore();
+    }
+
+    function drawMineHopper(ctx, x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(6, 4, 56, 22);
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(10, 26);
+      ctx.lineTo(58, 26);
+      ctx.lineTo(46, 46);
+      ctx.lineTo(22, 46);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawMineDrum(ctx, cx, cy, r, now) {
+      if (mineGame.drumSpinning) {
+        const diff = mineGame.drumTargetAngle - mineGame.drumAngle;
+        if (diff <= 0.02) {
+          mineGame.drumAngle = mineGame.drumTargetAngle;
+          mineGame.drumSpinning = false;
+
+          if (mineGame.drumWonPickaxe) {
+            playGameSound('cashout');
+            startMineDiggingPhase(state.mineBet);
+          } else {
+            mineGame.emptyStreak = Math.min(mineGame.maxEmptyStreak, mineGame.emptyStreak + 1);
+            updateMineStreakUI();
+            playGameSound('crash');
+            showToast(`Пусто (${mineGame.emptyStreak}/${mineGame.maxEmptyStreak})`);
+          }
+        } else {
+          const step = Math.max(0.035, Math.min(mineGame.drumSpeed, diff * 0.14));
+          mineGame.drumAngle += step;
+        }
+      }
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      ctx.strokeStyle = '#855836';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#5C3D26';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 8; i++) {
+        const a = mineGame.drumAngle + (i * Math.PI) / 4;
+        ctx.strokeStyle = '#6E492D';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+        ctx.lineTo(Math.cos(a) * (r - 3), Math.sin(a) * (r - 3));
+        ctx.stroke();
+      }
+
+      const showPickInCenter =
+        mineGame.mode === 'digging' ||
+        (mineGame.drumSpinning && Math.floor(now / 120) % 2 === 0) ||
+        (!mineGame.drumSpinning && mineGame.drumWonPickaxe);
+
+      ctx.fillStyle = '#0F131C';
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-22, -22, 44, 44, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '800 16px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(showPickInCenter ? '⛏' : '✕', 0, 1);
+
+      ctx.restore();
+    }
+
+    function drawFallingPickaxe(ctx, x, y, swing, durability) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.font = '800 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(String(durability), 0, -18);
+
+      ctx.rotate(-0.55 + swing * 0.9);
+
+      ctx.strokeStyle = '#B47B44';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-8, 9);
+      ctx.lineTo(8, -7);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(4, -5, 11, -2.3, 0.5);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function stopMineEngine() {
+      if (mineGame.rafId) {
+        cancelAnimationFrame(mineGame.rafId);
+        mineGame.rafId = null;
+      }
+    }
+
+    // =========================================================================
+    // ==================== ИГРА 1: КОМЕТА (ТАЙМЕР 10 СЕК) =====================
+    // =========================================================================
+    const cometGame = {
+      phase: 'waiting',
+      multiplier: 1.00,
+      crashPoint: 2.45,
+      phaseStartTime: 0,
+      waitDuration: 10000,
+      history: [
+        { val: 19.80 },
+        { val: 1.60 },
+        { val: 9.51 },
+        { val: 1.07 },
+        { val: 4.53 }
+      ],
+      playerBet: null,
+      queuedBet: null,
+      liveBets: [],
+      stars: [],
+      trailParticles: [],
+      explosionParticles: [],
+      shockwaves: [],
+      cometX: 48,
+      cometY: 165,
+      rafId: null
+    };
+
+    function generateCrashPoint() {
+      const r = Math.random();
+      if (r < 0.04) return +(1.00 + Math.random() * 0.06).toFixed(2);
+      const raw = 0.96 / (1 - Math.random() * 0.965);
+      return +Math.min(45.00, Math.max(1.08, raw)).toFixed(2);
+    }
+
+    function generateBotCometBets() {
+      const sampleNames = ['gram_miner', 'phoenix', 'notcoin_bro', 'k1ra', 'v1per', 'ton_holder', 'ace_high', 'ShadowRay'];
+      const count = 6 + Math.floor(Math.random() * 3);
+      const list = [];
+      for (let i = 0; i < count; i++) {
+        const nick = sampleNames[i % sampleNames.length];
+        const betVal = +([0.5, 1, 2, 4, 5, 10, 15, 20][Math.floor(Math.random() * 8)]).toFixed(2);
+        const targetMult = +(1.25 + Math.random() * 4.8).toFixed(2);
+        list.push({
+          name: nick,
+          bet: betVal,
+          targetMult,
+          cashedOut: false,
+          cashoutMult: null,
+          isMe: false
+        });
+      }
+      cometGame.liveBets = list;
+    }
+
+    function renderGameComet() {
+      return `
+        <div class="flex items-center justify-between">
+          <div class="text-[10px] font-bold tracking-widest text-gray-400 uppercase">КОМЕТА</div>
+          <span class="text-[10px] text-gray-400 font-semibold">Старт 10 сек</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white active:scale-95">&lt;</button>
+            <span class="text-lg font-extrabold text-white">КОМЕТА</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="comet-sound-btn" onclick="toggleGameSoundBtn('comet-sound-btn')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+              ${state.soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <div id="comet-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-sky-400 flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
+            </div>
+          </div>
+        </div>
+
+        <div id="comet-history-bar" class="grid grid-cols-5 gap-1.5"></div>
+
+        <div id="comet-stage-box" class="h-52 rounded-2xl border border-[#283145] bg-[#080911] relative overflow-hidden">
+          <canvas id="comet-canvas" class="w-full h-full block"></canvas>
+
+          <div id="comet-wait-overlay" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none bg-[#080911]/45 backdrop-blur-[1px]">
+            <div class="text-[10px] font-bold tracking-widest text-gray-300 mb-2">СТАРТ ЧЕРЕЗ</div>
+            <div class="relative w-16 h-16 flex items-center justify-center">
+              <div class="absolute inset-0 rounded-full border-2 border-white/15"></div>
+              <div class="absolute inset-0 rounded-full border-2 border-t-white border-r-transparent border-b-transparent border-l-transparent animate-spin"></div>
+              <span id="comet-countdown-num" class="text-2xl font-extrabold text-white">10</span>
+            </div>
+          </div>
+
+          <div id="comet-mult-overlay" class="hidden absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4">
+            <div id="comet-mult-text" class="text-4xl font-black tracking-tight text-white">
+              1.00×
+            </div>
+            <div id="comet-live-win-badge" class="hidden mt-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-xs font-extrabold text-emerald-300">
+              +0,00 GRAM
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-gray-300">СТАВКА</span>
+            <div class="flex items-center gap-1.5">
+              <button onclick="setCometQuickBet(0.5)" class="px-2 h-8 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">½</button>
+              <button onclick="changeCometBet(-0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">-</button>
+              <div class="px-2.5 py-1.5 rounded-lg bg-[#0B0D12] border border-[#262E40] text-xs font-extrabold text-white min-w-[76px] text-center flex items-center justify-center gap-1">
+                ${gemIcon('w-3.5 h-3.5')} <span id="comet-bet-display">${formatNum(state.cometBet)}</span>
+              </div>
+              <button onclick="changeCometBet(0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">+</button>
+              <button onclick="setCometQuickBet(2)" class="px-2 h-8 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">×2</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1.5 border-t border-[#22293A]">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold text-gray-400">АВТОВЫВОД</span>
+              <button id="comet-autocashout-btn" onclick="toggleCometCashout()" class="px-2.5 py-1 rounded-full bg-[#0B0D12] border border-[#2B3448] text-xs font-bold text-white active:scale-95">
+                ${state.cometAutoCashout} ▾
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold text-gray-400">АВТОСТАВКА</span>
+              <button id="comet-autobet-btn" onclick="toggleCometAutoBet()" class="w-10 h-5 rounded-full p-0.5 transition ${state.cometAutoBet ? 'bg-sky-400' : 'bg-[#262E40]'}">
+                <div id="comet-autobet-dot" class="w-4 h-4 rounded-full bg-white transition transform ${state.cometAutoBet ? 'translate-x-5' : 'translate-x-0'}"></div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button id="comet-action-btn" onclick="handleCometAction()" class="w-full py-3.5 rounded-2xl bg-sky-100 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition">
+          СДЕЛАТЬ СТАВКУ
+        </button>
+
+        <div class="space-y-1.5 pt-1">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-extrabold text-white">СТАВКИ <span id="comet-bets-count" class="text-gray-400 ml-1">0</span></div>
+            <div id="comet-total-bank" class="text-[11px] text-gray-400 font-bold"></div>
+          </div>
+          <div id="comet-bets-list" class="space-y-1.5"></div>
+        </div>
+      `;
+    }
+
+    function changeCometBet(delta) {
+      state.cometBet = Math.max(0.1, +(state.cometBet + delta).toFixed(2));
+      const el = document.getElementById('comet-bet-display');
+      if (el) el.textContent = formatNum(state.cometBet);
+      updateCometActionButton();
+    }
+
+    function setCometQuickBet(mult) {
+      state.cometBet = Math.max(0.1, +(state.cometBet * mult).toFixed(2));
+      const el = document.getElementById('comet-bet-display');
+      if (el) el.textContent = formatNum(state.cometBet);
+      updateCometActionButton();
+    }
+
+    function toggleCometCashout() {
+      const opts = ['ВЫКЛ', '1.50×', '2.00×', '3.00×', '5.00×'];
+      const next = opts[(opts.indexOf(state.cometAutoCashout) + 1) % opts.length];
+      state.cometAutoCashout = next;
+      const btn = document.getElementById('comet-autocashout-btn');
+      if (btn) btn.textContent = `${next} ▾`;
+    }
+
+    function toggleCometAutoBet() {
+      state.cometAutoBet = !state.cometAutoBet;
+      const btn = document.getElementById('comet-autobet-btn');
+      const dot = document.getElementById('comet-autobet-dot');
+      if (btn) btn.className = `w-10 h-5 rounded-full p-0.5 transition ${state.cometAutoBet ? 'bg-sky-400' : 'bg-[#262E40]'}`;
+      if (dot) dot.className = `w-4 h-4 rounded-full bg-white transition transform ${state.cometAutoBet ? 'translate-x-5' : 'translate-x-0'}`;
+    }
+
+    function updateCometHistoryUI() {
+      const bar = document.getElementById('comet-history-bar');
+      if (!bar) return;
+      bar.innerHTML = cometGame.history.slice(0, 5).map((h, idx) => `
+        <div class="py-1.5 rounded-full text-center text-[11px] font-extrabold transition ${
+          idx === 0
+            ? 'bg-sky-100 text-[#0B0D12]'
+            : 'bg-[#141821] border border-[#262E40] text-gray-300'
+        }">
+          ${h.val.toFixed(2)}×
+        </div>
+      `).join('');
+    }
+
+    function updateCometBetsListUI() {
+      const listEl = document.getElementById('comet-bets-list');
+      const countEl = document.getElementById('comet-bets-count');
+      const bankEl = document.getElementById('comet-total-bank');
+      if (!listEl) return;
+
+      const allBets = [];
+      if (cometGame.playerBet) {
+        allBets.push({
+          name: state.incognito ? 'Вы (Скрытый)' : `${state.tgUser.name} (Вы)`,
+          bet: cometGame.playerBet.amount,
+          cashedOut: cometGame.playerBet.cashedOut,
+          cashoutMult: cometGame.playerBet.cashoutMult,
+          isMe: true
+        });
+      }
+      allBets.push(...cometGame.liveBets);
+
+      if (countEl) countEl.textContent = allBets.length;
+      const totalBank = allBets.reduce((s, b) => s + b.bet, 0);
+      if (bankEl) bankEl.textContent = `Банк: ${formatNum(totalBank)} GRAM`;
+
+      listEl.innerHTML = allBets.map(b => {
+        const winVal = b.cashedOut ? +(b.bet * b.cashoutMult).toFixed(2) : 0;
+        return `
+          <div class="flex items-center justify-between rounded-xl px-3 py-2 text-xs transition ${
+            b.cashedOut
+              ? 'bg-emerald-950/45 border border-emerald-500/45'
+              : 'bg-[#141821] border border-[#22293A]'
+          }">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-5 h-5 rounded-full wire-box shrink-0 flex items-center justify-center text-[8px] font-bold text-gray-300">
+                ${b.isMe ? '★' : ''}
+              </span>
+              <span class="font-semibold text-gray-200 truncate">${b.name}</span>
+              <span class="text-sky-400 font-bold flex items-center gap-1 shrink-0">${gemIcon('w-3 h-3')} ${formatNum(b.bet)}</span>
+            </div>
+            ${b.cashedOut ? `
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-extrabold text-[10px]">${b.cashoutMult.toFixed(2)}×</span>
+                <span class="text-emerald-400 font-extrabold">+${formatNum(winVal)}</span>
+              </div>
+            ` : `
+              <span class="text-gray-500 font-bold shrink-0">${cometGame.phase === 'crashed' ? '💥' : '—'}</span>
+            `}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateCometActionButton() {
+      const btn = document.getElementById('comet-action-btn');
+      if (!btn) return;
+
+      if (cometGame.phase === 'waiting') {
+        if (cometGame.playerBet) {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-rose-500/20 border border-rose-400 text-rose-200 font-extrabold text-sm active:scale-98 transition';
+          btn.textContent = `ОТМЕНИТЬ СТАВКУ (${formatNum(cometGame.playerBet.amount)} GRAM)`;
+        } else {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-sky-100 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition';
+          btn.textContent = `СДЕЛАТЬ СТАВКУ (${formatNum(state.cometBet)} GRAM)`;
+        }
+      } else if (cometGame.phase === 'flying') {
+        if (cometGame.playerBet && !cometGame.playerBet.cashedOut) {
+          const currentWin = +(cometGame.playerBet.amount * cometGame.multiplier).toFixed(2);
+          btn.className = 'w-full py-3.5 rounded-2xl bg-emerald-400 text-[#0B0D12] font-black text-sm shadow-lg active:scale-98 transition';
+          btn.textContent = `ЗАБРАТЬ ${formatNum(currentWin)} GRAM (${cometGame.multiplier.toFixed(2)}×)`;
+        } else if (cometGame.queuedBet) {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-[#1C2232] border border-[#2E374C] text-gray-200 font-extrabold text-sm active:scale-98 transition';
+          btn.textContent = `СТАВКА НА СЛЕД. РАУНД: ${formatNum(cometGame.queuedBet)} GRAM (ОТМЕНА)`;
+        } else {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-[#1C2232] border border-[#2E374C] text-gray-200 font-extrabold text-sm active:scale-98 transition';
+          btn.textContent = `ПОСТАВИТЬ НА СЛЕДУЮЩИЙ РАУНД (${formatNum(state.cometBet)} GRAM)`;
+        }
+      } else {
+        if (cometGame.queuedBet) {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-[#1C2232] border border-[#2E374C] text-gray-200 font-extrabold text-sm active:scale-98 transition';
+          btn.textContent = `СТАВКА ПРИНЯТА: ${formatNum(cometGame.queuedBet)} GRAM`;
+        } else {
+          btn.className = 'w-full py-3.5 rounded-2xl bg-sky-100 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition';
+          btn.textContent = `СТАВКА НА СЛЕД. РАУНД (${formatNum(state.cometBet)} GRAM)`;
+        }
+      }
+    }
+
+    function placeCometBetNow(amount) {
+      if (state.balance < amount) {
+        openDepositModal();
+        return false;
+      }
+      state.balance = +(state.balance - amount).toFixed(2);
+      updateBalanceUI();
+      cometGame.playerBet = {
+        amount,
+        cashedOut: false,
+        cashoutMult: null,
+        winAmount: 0
+      };
+      updateCometBetsListUI();
+      updateCometActionButton();
+      return true;
+    }
+
+    function cashoutCometPlayer() {
+      if (cometGame.phase !== 'flying' || !cometGame.playerBet || cometGame.playerBet.cashedOut) return;
+      const mult = cometGame.multiplier;
+      const winAmount = +(cometGame.playerBet.amount * mult).toFixed(2);
+      cometGame.playerBet.cashedOut = true;
+      cometGame.playerBet.cashoutMult = mult;
+      cometGame.playerBet.winAmount = winAmount;
+
+      state.balance = +(state.balance + winAmount).toFixed(2);
+      updateBalanceUI();
+      playGameSound('cashout');
+      showToast(`Успешный вывод на ${mult.toFixed(2)}×! Выигрыш: +${formatNum(winAmount)} GRAM`);
+
+      const winBadge = document.getElementById('comet-live-win-badge');
+      if (winBadge) {
+        winBadge.textContent = `ВЫВЕДЕНО: +${formatNum(winAmount)} GRAM (${mult.toFixed(2)}×)`;
+        winBadge.classList.remove('hidden');
+      }
+      updateCometBetsListUI();
+      updateCometActionButton();
+    }
+
+    function handleCometAction() {
+      if (cometGame.phase === 'waiting') {
+        if (cometGame.playerBet) {
+          state.balance = +(state.balance + cometGame.playerBet.amount).toFixed(2);
+          cometGame.playerBet = null;
+          updateBalanceUI();
+          showToast('Ставка отменена');
+          updateCometBetsListUI();
+          updateCometActionButton();
+        } else {
+          if (placeCometBetNow(state.cometBet)) {
+            showToast(`Ставка ${formatNum(state.cometBet)} GRAM принята!`);
+          }
+        }
+      } else if (cometGame.phase === 'flying') {
+        if (cometGame.playerBet && !cometGame.playerBet.cashedOut) {
+          cashoutCometPlayer();
+        } else if (cometGame.queuedBet) {
+          state.balance = +(state.balance + cometGame.queuedBet).toFixed(2);
+          cometGame.queuedBet = null;
+          updateBalanceUI();
+          showToast('Отложена ставка отменена');
+          updateCometActionButton();
+        } else {
+          if (state.balance < state.cometBet) {
+            openDepositModal();
+            return;
+          }
+          state.balance = +(state.balance - state.cometBet).toFixed(2);
+          cometGame.queuedBet = state.cometBet;
+          updateBalanceUI();
+          showToast(`Ставка ${formatNum(state.cometBet)} GRAM поставлена на следующий раунд`);
+          updateCometActionButton();
+        }
+      } else {
+        if (cometGame.queuedBet) {
+          state.balance = +(state.balance + cometGame.queuedBet).toFixed(2);
+          cometGame.queuedBet = null;
+          updateBalanceUI();
+          showToast('Ставка отменена');
+          updateCometActionButton();
+        } else {
+          if (state.balance < state.cometBet) {
+            openDepositModal();
+            return;
+          }
+          state.balance = +(state.balance - state.cometBet).toFixed(2);
+          cometGame.queuedBet = state.cometBet;
+          updateBalanceUI();
+          showToast(`Ставка ${formatNum(state.cometBet)} GRAM принята на следующий раунд`);
+          updateCometActionButton();
+        }
+      }
+    }
+
+    function startCometWaitingPhase() {
+      cometGame.phase = 'waiting';
+      cometGame.multiplier = 1.00;
+      cometGame.phaseStartTime = performance.now();
+      cometGame.trailParticles = [];
+      cometGame.explosionParticles = [];
+      cometGame.shockwaves = [];
+      cometGame.playerBet = null;
+
+      generateBotCometBets();
+
+      if (cometGame.queuedBet) {
+        cometGame.playerBet = {
+          amount: cometGame.queuedBet,
+          cashedOut: false,
+          cashoutMult: null,
+          winAmount: 0
+        };
+        cometGame.queuedBet = null;
+      } else if (state.cometAutoBet && state.balance >= state.cometBet) {
+        placeCometBetNow(state.cometBet);
+      }
+
+      const waitOverlay = document.getElementById('comet-wait-overlay');
+      const multOverlay = document.getElementById('comet-mult-overlay');
+      const winBadge = document.getElementById('comet-live-win-badge');
+      const stageBox = document.getElementById('comet-stage-box');
+
+      if (waitOverlay) waitOverlay.classList.remove('hidden');
+      if (multOverlay) multOverlay.classList.add('hidden');
+      if (winBadge) winBadge.classList.add('hidden');
+      if (stageBox) stageBox.classList.remove('crash-shake');
+
+      updateCometBetsListUI();
+      updateCometActionButton();
+    }
+
+    function startCometFlyingPhase() {
+      cometGame.phase = 'flying';
+      cometGame.multiplier = 1.00;
+      cometGame.crashPoint = generateCrashPoint();
+      cometGame.phaseStartTime = performance.now();
+      cometGame.trailParticles = [];
+
+      playGameSound('launch');
+
+      const waitOverlay = document.getElementById('comet-wait-overlay');
+      const multOverlay = document.getElementById('comet-mult-overlay');
+      const multText = document.getElementById('comet-mult-text');
+
+      if (waitOverlay) waitOverlay.classList.add('hidden');
+      if (multOverlay) multOverlay.classList.remove('hidden');
+      if (multText) {
+        multText.className = 'text-4xl font-black tracking-tight text-white';
+        multText.textContent = '1.00×';
+      }
+      updateCometActionButton();
+    }
+
+    function triggerCometCrashPhase() {
+      cometGame.phase = 'crashed';
+      cometGame.multiplier = cometGame.crashPoint;
+      cometGame.phaseStartTime = performance.now();
+
+      playGameSound('crash');
+
+      cometGame.history.unshift({ val: cometGame.crashPoint });
+      if (cometGame.history.length > 8) cometGame.history.pop();
+      updateCometHistoryUI();
+
+      const stageBox = document.getElementById('comet-stage-box');
+      if (stageBox) {
+        stageBox.classList.remove('crash-shake');
+        void stageBox.offsetWidth;
+        stageBox.classList.add('crash-shake');
+      }
+
+      const multText = document.getElementById('comet-mult-text');
+      if (multText) {
+        multText.className = 'text-4xl font-black tracking-tight text-rose-400';
+        multText.textContent = `${cometGame.crashPoint.toFixed(2)}×`;
+      }
+
+      const cx = cometGame.cometX;
+      const cy = cometGame.cometY;
+      cometGame.shockwaves.push({ x: cx, y: cy, radius: 6, maxRadius: 135, alpha: 1.0, color: '#fb7185' });
+      cometGame.shockwaves.push({ x: cx, y: cy, radius: 2, maxRadius: 85, alpha: 0.95, color: '#fde047' });
+
+      const shardColors = ['#ffffff', '#fde047', '#fb923c', '#f43f5e'];
+      for (let i = 0; i < 68; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1.4 + Math.random() * 6.8;
+        cometGame.explosionParticles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 2 + Math.random() * 5.5,
+          alpha: 1,
+          decay: 0.015 + Math.random() * 0.022,
+          color: shardColors[Math.floor(Math.random() * shardColors.length)],
+          isShard: i % 3 === 0,
+          rot: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 0.25
+        });
+      }
+
+      updateCometBetsListUI();
+      updateCometActionButton();
+    }
+
+    function initCometEngine() {
+      stopCometEngine();
+      const canvas = document.getElementById('comet-canvas');
+      if (!canvas) return;
+
+      cometGame.stars = Array.from({ length: 45 }, () => ({
+        x: Math.random() * 400,
+        y: Math.random() * 220,
+        r: 0.6 + Math.random() * 1.5,
+        speed: 0.2 + Math.random() * 0.7,
+        alpha: 0.25 + Math.random() * 0.7
+      }));
+
+      updateCometHistoryUI();
+      startCometWaitingPhase();
+
+      const renderLoop = (now) => {
+        if (state.screen !== 'game-comet') {
+          stopCometEngine();
+          return;
+        }
+        const cvs = document.getElementById('comet-canvas');
+        if (!cvs) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const targetW = Math.floor(rect.width * dpr);
+          const targetH = Math.floor(rect.height * dpr);
+          if (cvs.width !== targetW || cvs.height !== targetH) {
+            cvs.width = targetW;
+            cvs.height = targetH;
+          }
+        }
+
+        const ctx = cvs.getContext('2d');
+        const W = cvs.width / dpr;
+        const H = cvs.height / dpr;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const bgGrad = ctx.createRadialGradient(W * 0.72, H * 0.28, 12, W * 0.5, H * 0.5, W * 0.85);
+        bgGrad.addColorStop(0, '#1B2236');
+        bgGrad.addColorStop(0.55, '#0D111C');
+        bgGrad.addColorStop(1, '#07080F');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+        ctx.lineWidth = 1;
+        const gridStep = 34;
+        const scrollShift = cometGame.phase === 'flying' ? ((now - cometGame.phaseStartTime) * 0.03) % gridStep : 0;
+        for (let gx = -scrollShift; gx < W; gx += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, H);
+          ctx.stroke();
+        }
+        for (let gy = H - gridStep; gy > 0; gy -= gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(W, gy);
+          ctx.stroke();
+        }
+
+        const speedMult = cometGame.phase === 'flying' ? 2.6 : 0.4;
+        cometGame.stars.forEach(s => {
+          s.x -= s.speed * speedMult;
+          if (cometGame.phase === 'flying') s.y += s.speed * 0.65;
+          if (s.x < 0) s.x = W;
+          if (s.y > H) s.y = 0;
+
+          ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        const elapsed = now - cometGame.phaseStartTime;
+
+        if (cometGame.phase === 'waiting') {
+          const leftMs = Math.max(0, cometGame.waitDuration - elapsed);
+          const secLeft = Math.ceil(leftMs / 1000);
+          const numEl = document.getElementById('comet-countdown-num');
+          if (numEl && numEl.textContent !== String(secLeft)) {
+            numEl.textContent = secLeft;
+          }
+          const pulse = Math.sin(now * 0.008) * 3;
+          drawCometBody(ctx, 42, H - 34 + pulse, -0.45, 1.0, now);
+
+          if (leftMs <= 0) {
+            startCometFlyingPhase();
+          }
+        } else if (cometGame.phase === 'flying') {
+          const tSec = elapsed / 1000;
+          const nextMult = +(Math.pow(Math.E, 0.135 * tSec)).toFixed(2);
+          cometGame.multiplier = Math.max(1.00, nextMult);
+
+          if (
+            cometGame.playerBet &&
+            !cometGame.playerBet.cashedOut &&
+            state.cometAutoCashout !== 'ВЫКЛ'
+          ) {
+            const target = parseFloat(state.cometAutoCashout);
+            if (!isNaN(target) && cometGame.multiplier >= target) {
+              cashoutCometPlayer();
+            }
+          }
+
+          let botsChanged = false;
+          cometGame.liveBets.forEach(b => {
+            if (!b.cashedOut && cometGame.multiplier >= b.targetMult) {
+              b.cashedOut = true;
+              b.cashoutMult = b.targetMult;
+              botsChanged = true;
+            }
+          });
+          if (botsChanged) updateCometBetsListUI();
+
+          const multText = document.getElementById('comet-mult-text');
+          if (multText) {
+            multText.textContent = `${cometGame.multiplier.toFixed(2)}×`;
+          }
+          if (cometGame.playerBet && !cometGame.playerBet.cashedOut) {
+            updateCometActionButton();
+          }
+
+          const progress = Math.min(1, tSec / 7.5);
+          const easeX = 1 - Math.pow(1 - progress, 1.55);
+          const easeY = Math.pow(progress, 1.35);
+
+          const startX = 36;
+          const startY = H - 30;
+          const maxX = W - 64;
+          const maxY = 42;
+
+          const hoverX = progress >= 0.98 ? Math.sin(now * 0.004) * 6 : 0;
+          const hoverY = progress >= 0.98 ? Math.cos(now * 0.005) * 5 : 0;
+
+          const curX = startX + (maxX - startX) * easeX + hoverX;
+          const curY = startY - (startY - maxY) * easeY + hoverY;
+          cometGame.cometX = curX;
+          cometGame.cometY = curY;
+
+          drawFlightTrajectory(ctx, startX, startY, curX, curY, H);
+
+          for (let p = 0; p < 3; p++) {
+            cometGame.trailParticles.push({
+              x: curX - 8 + (Math.random() - 0.5) * 8,
+              y: curY + 5 + (Math.random() - 0.5) * 8,
+              vx: -1.8 - Math.random() * 2.2,
+              vy: 0.9 + Math.random() * 1.6,
+              r: 2 + Math.random() * 4.5,
+              alpha: 0.95
+            });
+          }
+
+          updateAndDrawTrail(ctx);
+          drawCometBody(ctx, curX, curY, -0.52, Math.min(1.3, 1 + tSec * 0.03), now);
+
+          if (cometGame.multiplier >= cometGame.crashPoint) {
+            triggerCometCrashPhase();
+          }
+        } else if (cometGame.phase === 'crashed') {
+          updateAndDrawTrail(ctx);
+          updateAndDrawExplosion(ctx);
+
+          if (elapsed >= 3200) {
+            startCometWaitingPhase();
+          }
+        }
+
+        ctx.restore();
+        cometGame.rafId = requestAnimationFrame(renderLoop);
+      };
+
+      cometGame.rafId = requestAnimationFrame(renderLoop);
+    }
+
+    function drawFlightTrajectory(ctx, sx, sy, cx, cy, H) {
+      const cpX = sx + (cx - sx) * 0.58;
+      const cpY = sy - (sy - cy) * 0.14;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(cpX, cpY, cx, cy);
+      ctx.lineTo(cx, H);
+      ctx.lineTo(sx, H);
+      ctx.closePath();
+
+      const areaGrad = ctx.createLinearGradient(0, cy, 0, H);
+      areaGrad.addColorStop(0, 'rgba(148, 163, 184, 0.22)');
+      areaGrad.addColorStop(1, 'rgba(148, 163, 184, 0.0)');
+      ctx.fillStyle = areaGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(cpX, cpY, cx, cy);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function updateAndDrawTrail(ctx) {
+      for (let i = cometGame.trailParticles.length - 1; i >= 0; i--) {
+        const pt = cometGame.trailParticles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.r *= 0.95;
+        pt.alpha -= 0.032;
+        if (pt.alpha <= 0.02 || pt.r <= 0.3) {
+          cometGame.trailParticles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = pt.alpha;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawCometBody(ctx, x, y, angle, scale, now) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+
+      const flicker = Math.sin(now * 0.04) * 5;
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(4, -9);
+      ctx.lineTo(-42 - flicker, 0);
+      ctx.lineTo(4, 9);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function updateAndDrawExplosion(ctx) {
+      for (let i = cometGame.shockwaves.length - 1; i >= 0; i--) {
+        const sw = cometGame.shockwaves[i];
+        sw.radius += 4.6;
+        sw.alpha -= 0.032;
+        if (sw.alpha <= 0 || sw.radius >= sw.maxRadius) {
+          cometGame.shockwaves.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = sw.alpha;
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (let i = cometGame.explosionParticles.length - 1; i >= 0; i--) {
+        const ep = cometGame.explosionParticles[i];
+        ep.x += ep.vx;
+        ep.y += ep.vy;
+        ep.vy += 0.08;
+        ep.vx *= 0.97;
+        ep.rot += ep.rotSpeed;
+        ep.alpha -= ep.decay;
+
+        if (ep.alpha <= 0.02) {
+          cometGame.explosionParticles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = ep.alpha;
+        ctx.translate(ep.x, ep.y);
+        ctx.rotate(ep.rot);
+        ctx.fillStyle = ep.color;
+
+        if (ep.isShard) {
+          ctx.beginPath();
+          ctx.moveTo(-ep.size, -ep.size * 0.6);
+          ctx.lineTo(ep.size * 1.1, 0);
+          ctx.lineTo(-ep.size * 0.4, ep.size);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, ep.size * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function stopCometEngine() {
+      if (cometGame.rafId) {
+        cancelAnimationFrame(cometGame.rafId);
+        cometGame.rafId = null;
+      }
+    }
+
+    // =========================================================================
+    // ============== ИГРА 2: MOON JUMP (ПРЫЖКИ ПО БЛОКАМ ВВЕРХ) ================
+    // =========================================================================
+    const moonGame = {
+      status: 'idle',
+      bet: 0.30,
+      multiplier: 1.00,
+      altitude: 0,
+      player: { x: 180, y: 240, vx: 0, vy: 0, radius: 13, facing: 1 },
+      platforms: [],
+      particles: [],
+      stars: [],
+      moveDir: 0,
+      rafId: null
+    };
+
+    function renderGameMoon() {
+      return `
+        <div class="flex items-center justify-between">
+          <div class="text-[10px] font-bold tracking-widest text-gray-400 uppercase">MOON JUMP</div>
+          <span class="text-[10px] text-gray-400 font-semibold">Прыжки вверх</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white active:scale-95">&lt;</button>
+            <span class="text-lg font-extrabold text-white">MOON JUMP</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="moon-sound-btn" onclick="toggleGameSoundBtn('moon-sound-btn')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+              ${state.soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <div id="moon-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-sky-400 flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
+            </div>
+          </div>
+        </div>
+
+        <div id="moon-stage-box" class="h-72 rounded-2xl border border-[#283145] bg-[#070B14] relative overflow-hidden select-none">
+          <canvas id="moon-canvas" class="w-full h-full block"></canvas>
+
+          <div class="absolute top-2.5 left-3 right-3 flex items-center justify-between pointer-events-none">
+            <div class="px-2.5 py-1 rounded-xl bg-[#0B0D12]/80 border border-[#283145] backdrop-blur-sm">
+              <div class="text-[9px] text-gray-400">МНОЖИТЕЛЬ</div>
+              <div id="moon-mult-label" class="text-base font-black text-white">1.00×</div>
+            </div>
+            <div class="px-2.5 py-1 rounded-xl bg-[#0B0D12]/80 border border-[#283145] backdrop-blur-sm text-right">
+              <div class="text-[9px] text-gray-400">ВЫСОТА</div>
+              <div id="moon-alt-label" class="text-xs font-extrabold text-white">0 м</div>
+            </div>
+          </div>
+
+          <div id="moon-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-[#070B14]/65 backdrop-blur-[2px] px-4 text-center">
+            <div class="text-3xl mb-1">🧑‍🚀</div>
+            <div id="moon-overlay-title" class="text-base font-extrabold text-white">MOON JUMP</div>
+            <div id="moon-overlay-sub" class="text-[11px] text-gray-300 mt-1 max-w-[250px]">
+              Прыгайте по блокам вверх и забирайте выигрыш до падения.
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button
+            onpointerdown="moonGame.moveDir = -1"
+            onpointerup="if(moonGame.moveDir === -1) moonGame.moveDir = 0"
+            onpointerleave="if(moonGame.moveDir === -1) moonGame.moveDir = 0"
+            class="py-3 rounded-2xl bg-[#141821] border border-[#262E40] active:bg-[#1E2433] text-white font-extrabold text-sm select-none">
+            ◀ ВЛЕВО
+          </button>
+          <button
+            onpointerdown="moonGame.moveDir = 1"
+            onpointerup="if(moonGame.moveDir === 1) moonGame.moveDir = 0"
+            onpointerleave="if(moonGame.moveDir === 1) moonGame.moveDir = 0"
+            class="py-3 rounded-2xl bg-[#141821] border border-[#262E40] active:bg-[#1E2433] text-white font-extrabold text-sm select-none">
+            ВПРАВО ▶
+          </button>
+        </div>
+
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-3 flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-gray-300">СТАВКА</span>
+          <div class="flex items-center gap-1.5">
+            <button onclick="changeMoonBet(-0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">-</button>
+            <div class="px-3 py-1.5 rounded-lg bg-[#0B0D12] border border-[#262E40] text-xs font-extrabold text-white min-w-[78px] text-center flex items-center justify-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} <span id="moon-bet-display">${formatNum(state.moonBet)}</span>
+            </div>
+            <button onclick="changeMoonBet(0.1)" class="w-8 h-8 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">+</button>
+            <button onclick="setMoonQuickBet(2)" class="px-2.5 h-8 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">×2</button>
+          </div>
+        </div>
+
+        <button id="moon-action-btn" onclick="handleMoonAction()" class="w-full py-3.5 rounded-2xl bg-sky-100 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition">
+          НАЧАТЬ (${formatNum(state.moonBet)} GRAM)
+        </button>
+      `;
+    }
+
+    function changeMoonBet(delta) {
+      if (moonGame.status === 'playing') return;
+      state.moonBet = Math.max(0.1, +(state.moonBet + delta).toFixed(2));
+      const el = document.getElementById('moon-bet-display');
+      if (el) el.textContent = formatNum(state.moonBet);
+      updateMoonActionBtn();
+    }
+
+    function setMoonQuickBet(mult) {
+      if (moonGame.status === 'playing') return;
+      state.moonBet = Math.max(0.1, +(state.moonBet * mult).toFixed(2));
+      const el = document.getElementById('moon-bet-display');
+      if (el) el.textContent = formatNum(state.moonBet);
+      updateMoonActionBtn();
+    }
+
+    function updateMoonActionBtn() {
+      const btn = document.getElementById('moon-action-btn');
+      if (!btn) return;
+      if (moonGame.status === 'playing') {
+        const currentWin = +(moonGame.bet * moonGame.multiplier).toFixed(2);
+        btn.className = 'w-full py-3.5 rounded-2xl bg-emerald-400 text-[#0B0D12] font-black text-sm shadow-lg active:scale-98 transition';
+        btn.textContent = `ЗАБРАТЬ ${formatNum(currentWin)} GRAM (${moonGame.multiplier.toFixed(2)}×)`;
+      } else {
+        btn.className = 'w-full py-3.5 rounded-2xl bg-sky-100 text-[#0B0D12] font-extrabold text-sm shadow-lg active:scale-98 transition';
+        btn.textContent = `НАЧАТЬ (${formatNum(state.moonBet)} GRAM)`;
+      }
+    }
+
+    function resetMoonStage(W, H) {
+      moonGame.multiplier = 1.00;
+      moonGame.altitude = 0;
+      moonGame.particles = [];
+      moonGame.moveDir = 0;
+
+      const plats = [];
+      plats.push({ x: W / 2 - 38, y: H - 28, w: 76, h: 11, broken: false, vx: 0 });
+      for (let i = 1; i < 11; i++) {
+        const py = H - 28 - i * 34;
+        plats.push({
+          x: 16 + Math.random() * (W - 88),
+          y: py,
+          w: 62,
+          h: 11,
+          broken: false,
+          vx: i > 4 && Math.random() > 0.65 ? (Math.random() > 0.5 ? 1.1 : -1.1) : 0
+        });
+      }
+      moonGame.platforms = plats;
+      moonGame.player = {
+        x: W / 2,
+        y: H - 46,
+        vx: 0,
+        vy: -7.6,
+        radius: 13,
+        facing: 1
+      };
+    }
+
+    function handleMoonAction() {
+      if (moonGame.status === 'playing') {
+        const winAmount = +(moonGame.bet * moonGame.multiplier).toFixed(2);
+        state.balance = +(state.balance + winAmount).toFixed(2);
+        updateBalanceUI();
+        playGameSound('cashout');
+        moonGame.status = 'idle';
+
+        const overlay = document.getElementById('moon-overlay');
+        const title = document.getElementById('moon-overlay-title');
+        const sub = document.getElementById('moon-overlay-sub');
+        if (overlay) overlay.classList.remove('hidden');
+        if (title) title.textContent = `+${formatNum(winAmount)} GRAM`;
+        if (sub) sub.textContent = `Высота: ${moonGame.altitude} м (${moonGame.multiplier.toFixed(2)}×)`;
+
+        showToast(`+${formatNum(winAmount)} GRAM зачислено!`);
+        updateMoonActionBtn();
+        return;
+      }
+
+      if (state.balance < state.moonBet) {
+        openDepositModal();
+        return;
+      }
+      state.balance = +(state.balance - state.moonBet).toFixed(2);
+      updateBalanceUI();
+
+      const cvs = document.getElementById('moon-canvas');
+      const dpr = window.devicePixelRatio || 1;
+      const W = cvs ? cvs.width / dpr : 360;
+      const H = cvs ? cvs.height / dpr : 288;
+
+      moonGame.bet = state.moonBet;
+      moonGame.status = 'playing';
+      resetMoonStage(W, H);
+      playGameSound('jump');
+
+      const overlay = document.getElementById('moon-overlay');
+      if (overlay) overlay.classList.add('hidden');
+      updateMoonActionBtn();
+    }
+
+    function initMoonEngine() {
+      stopMoonEngine();
+      const canvas = document.getElementById('moon-canvas');
+      if (!canvas) return;
+
+      moonGame.status = 'idle';
+      moonGame.stars = Array.from({ length: 42 }, () => ({
+        x: Math.random() * 400,
+        y: Math.random() * 300,
+        r: 0.7 + Math.random() * 1.4,
+        alpha: 0.3 + Math.random() * 0.65
+      }));
+
+      canvas.onpointerdown = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const relX = e.clientX - rect.left;
+        moonGame.moveDir = relX < rect.width / 2 ? -1 : 1;
+      };
+      canvas.onpointerup = () => { moonGame.moveDir = 0; };
+
+      window._moonKeyDown = (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moonGame.moveDir = -1;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moonGame.moveDir = 1;
+      };
+      window._moonKeyUp = (e) => {
+        if (['ArrowLeft', 'a', 'A', 'ArrowRight', 'd', 'D'].includes(e.key)) moonGame.moveDir = 0;
+      };
+      window.addEventListener('keydown', window._moonKeyDown);
+      window.addEventListener('keyup', window._moonKeyUp);
+
+      let initializedSize = false;
+
+      const loop = (now) => {
+        if (state.screen !== 'game-moon') {
+          stopMoonEngine();
+          return;
+        }
+        const cvs = document.getElementById('moon-canvas');
+        if (!cvs) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const tw = Math.floor(rect.width * dpr);
+          const th = Math.floor(rect.height * dpr);
+          if (cvs.width !== tw || cvs.height !== th) {
+            cvs.width = tw;
+            cvs.height = th;
+          }
+        }
+
+        const ctx = cvs.getContext('2d');
+        const W = cvs.width / dpr;
+        const H = cvs.height / dpr;
+
+        if (!initializedSize && W > 0 && H > 0) {
+          resetMoonStage(W, H);
+          initializedSize = true;
+        }
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#050814');
+        sky.addColorStop(0.55, '#0B162C');
+        sky.addColorStop(1, '#12223E');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        moonGame.stars.forEach(s => {
+          ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x % W, s.y % H, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.save();
+        const moonGrad = ctx.createRadialGradient(W - 56, 54, 4, W - 56, 54, 34);
+        moonGrad.addColorStop(0, 'rgba(254, 249, 195, 0.35)');
+        moonGrad.addColorStop(0.7, 'rgba(148, 163, 184, 0.14)');
+        moonGrad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+        ctx.fillStyle = moonGrad;
+        ctx.beginPath();
+        ctx.arc(W - 56, 54, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const p = moonGame.player;
+        if (moonGame.status === 'playing') {
+          p.vx = moonGame.moveDir * 4.5;
+          if (moonGame.moveDir !== 0) p.facing = moonGame.moveDir;
+
+          p.x += p.vx;
+          if (p.x < -10) p.x = W + 10;
+          if (p.x > W + 10) p.x = -10;
+
+          p.vy += 0.25;
+          p.y += p.vy;
+
+          moonGame.platforms.forEach(pl => {
+            if (pl.vx !== 0 && !pl.broken) {
+              pl.x += pl.vx;
+              if (pl.x <= 8 || pl.x + pl.w >= W - 8) pl.vx *= -1;
+            }
+          });
+
+          if (p.vy > 0) {
+            for (const pl of moonGame.platforms) {
+              if (pl.broken) continue;
+              const withinX = p.x + 8 >= pl.x && p.x - 8 <= pl.x + pl.w;
+              const hitTop = p.y + p.radius >= pl.y && p.y + p.radius - p.vy <= pl.y + 8;
+              if (withinX && hitTop) {
+                p.vy = -7.6;
+                playGameSound('jump');
+                spawnMoonParticles(p.x, pl.y, '#e2e8f0', 7);
+                break;
+              }
+            }
+          }
+
+          const cameraLine = H * 0.43;
+          if (p.y < cameraLine) {
+            const diff = cameraLine - p.y;
+            p.y = cameraLine;
+            moonGame.altitude += Math.round(diff * 0.35);
+            moonGame.multiplier = +(1.00 + moonGame.altitude * 0.0085).toFixed(2);
+
+            moonGame.platforms.forEach(pl => {
+              pl.y += diff;
+            });
+            moonGame.stars.forEach(s => {
+              s.y = (s.y + diff * 0.25) % H;
+            });
+
+            moonGame.platforms = moonGame.platforms.filter(pl => pl.y < H + 20);
+            while (moonGame.platforms.length < 11) {
+              const topY = Math.min(...moonGame.platforms.map(pl => pl.y));
+              moonGame.platforms.push({
+                x: 14 + Math.random() * (W - 84),
+                y: topY - (30 + Math.random() * 14),
+                w: 60,
+                h: 11,
+                broken: false,
+                vx: Math.random() > 0.6 ? (Math.random() > 0.5 ? 1.2 : -1.2) : 0
+              });
+            }
+
+            const multLabel = document.getElementById('moon-mult-label');
+            const altLabel = document.getElementById('moon-alt-label');
+            if (multLabel) multLabel.textContent = `${moonGame.multiplier.toFixed(2)}×`;
+            if (altLabel) altLabel.textContent = `${moonGame.altitude} м`;
+            updateMoonActionBtn();
+          }
+
+          if (p.y - p.radius > H + 12) {
+            moonGame.status = 'gameover';
+            playGameSound('crash');
+            const stageBox = document.getElementById('moon-stage-box');
+            if (stageBox) {
+              stageBox.classList.remove('crash-shake');
+              void stageBox.offsetWidth;
+              stageBox.classList.add('crash-shake');
+            }
+            const overlay = document.getElementById('moon-overlay');
+            const title = document.getElementById('moon-overlay-title');
+            const sub = document.getElementById('moon-overlay-sub');
+            if (overlay) overlay.classList.remove('hidden');
+            if (title) title.textContent = '💥 ПАДЕНИЕ';
+            if (sub) sub.textContent = `Высота: ${moonGame.altitude} м`;
+            updateMoonActionBtn();
+          }
+        } else {
+          p.y = H - 46 - Math.abs(Math.sin(now * 0.0045)) * 26;
+        }
+
+        moonGame.platforms.forEach(pl => {
+          if (pl.broken) return;
+          ctx.save();
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.roundRect(pl.x, pl.y, pl.w, pl.h, 5);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.fillRect(pl.x + 4, pl.y + 1.5, pl.w - 8, 2.5);
+          ctx.restore();
+        });
+
+        for (let i = moonGame.particles.length - 1; i >= 0; i--) {
+          const pt = moonGame.particles[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.alpha -= 0.035;
+          if (pt.alpha <= 0) {
+            moonGame.particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = pt.alpha;
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        drawAstronaut(ctx, p.x, p.y, p.facing, p.vy);
+
+        ctx.restore();
+        moonGame.rafId = requestAnimationFrame(loop);
+      };
+
+      moonGame.rafId = requestAnimationFrame(loop);
+    }
+
+    function spawnMoonParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        moonGame.particles.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 4.2,
+          vy: (Math.random() - 0.8) * 3.5,
+          r: 2 + Math.random() * 2.5,
+          alpha: 1,
+          color
+        });
+      }
+    }
+
+    function drawAstronaut(ctx, x, y, facing, vy) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(facing, 1);
+
+      if (vy < -1) {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(-10, 4);
+        ctx.lineTo(-14, 15 + Math.random() * 5);
+        ctx.lineTo(-6, 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.roundRect(-13, -6, 6, 13, 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.roundRect(-8, -5, 16, 15, 5);
+      ctx.fill();
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-6, 9, 4, 5);
+      ctx.fillRect(2, 9, 4, 5);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -11, 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(-2, -15, 10, 7, 3);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillRect(0, -14, 4, 2);
+
+      ctx.restore();
+    }
+
+    function stopMoonEngine() {
+      if (moonGame.rafId) {
+        cancelAnimationFrame(moonGame.rafId);
+        moonGame.rafId = null;
+      }
+      if (window._moonKeyDown) {
+        window.removeEventListener('keydown', window._moonKeyDown);
+        window._moonKeyDown = null;
+      }
+      if (window._moonKeyUp) {
+        window.removeEventListener('keyup', window._moonKeyUp);
+        window._moonKeyUp = null;
+      }
+    }
+
+    // =========================================================================
+    // ==== ИГРА 3: АЭРОДРОМ (ЛОГИКА КАК В ВИДЕО: ВЗЛЁТ, МОНЕТЫ, ПОСАДКА) ===
+    // =========================================================================
+    const aeroGame = {
+      status: 'deck', // 'deck' | 'taking_off' | 'flying' | 'landing' | 'landed'
+      bet: 0.30,
+      multAccum: 0,
+      payoutAmount: 0,
+      boosted: false,
+      flightElapsed: 0,
+      flightDuration: 5200,
+      plane: { x: 84, y: 170, vy: 0, angle: 0, hopOffset: 0, hopVel: 0 },
+      ship: { x: 16, y: 184, vx: 0 },
+      coins: [],
+      rings: [],
+      particles: [],
+      popups: [],
+      clouds: [],
+      waveOffset: 0,
+      nextSpawnAt: 500,
+      rafId: null
+    };
+
+    const AERO_MODES = {
+      low: { key: 'low', label: 'Низко', sub: 'часто, мелко', baseY: 132, ampY: 14, stepMs: 420, pool: [0.2, 0.2, 0.5, 0.5, 1] },
+      medium: { key: 'medium', label: 'Средне', sub: 'как обычно', baseY: 98, ampY: 22, stepMs: 560, pool: [0.2, 0.5, 0.5, 1, 2] },
+      high: { key: 'high', label: 'Высоко', sub: 'редко, крупно', baseY: 66, ampY: 18, stepMs: 760, pool: [0.5, 1, 1, 5, 10] }
+    };
+
+    function renderGameAerodrome() {
+      const modeCfg = AERO_MODES[state.aeroAltitudeMode] || AERO_MODES.medium;
+      const isActiveFlight = aeroGame.status === 'taking_off' || aeroGame.status === 'flying' || aeroGame.status === 'landing';
+
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white active:scale-95">&lt;</button>
+            <span class="text-base font-extrabold text-white tracking-wide">АЭРОДРОМ</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="aero-sound-btn" onclick="toggleGameSoundBtn('aero-sound-btn')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-[11px] font-bold text-gray-300 active:scale-95">
+              ${state.soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <div id="aero-header-bal" class="px-2.5 py-1.5 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-sky-400 flex items-center gap-1">
+              ${gemIcon('w-3.5 h-3.5')} ${formatNum(state.balance)}
+            </div>
+          </div>
+        </div>
+
+        <div id="aero-stage-box" class="h-[246px] rounded-2xl border border-[#283145] bg-[#091526] relative overflow-hidden select-none">
+          <canvas id="aero-canvas" class="w-full h-full block"></canvas>
+
+          <div class="absolute top-2.5 left-3 right-3 flex items-center justify-between pointer-events-none">
+            <div class="px-3 py-1 rounded-xl bg-[#121722]/90 border border-[#2C364D] backdrop-blur-sm">
+              <div class="text-[9px] text-gray-400 font-semibold leading-none">В копилке</div>
+              <div id="aero-piggy-label" class="text-sm font-black text-amber-400 leading-tight mt-0.5">
+                ×${formatMultShort(aeroGame.multAccum)}
+              </div>
+            </div>
+
+            <div class="px-3 py-1 rounded-xl bg-[#121722]/90 border border-[#2C364D] backdrop-blur-sm flex items-center gap-2">
+              <div>
+                <div class="text-[9px] text-gray-400 font-semibold leading-none">Высота</div>
+                <div id="aero-mode-badge" class="text-xs font-extrabold text-white leading-tight mt-0.5">${modeCfg.label}</div>
+              </div>
+              <span class="text-xs">🏔️</span>
+            </div>
+          </div>
+
+          <div id="aero-landing-banner" class="${aeroGame.status === 'landed' ? '' : 'hidden'} absolute inset-0 flex items-center justify-center bg-[#070B14]/45 backdrop-blur-[1px] px-4 pointer-events-none">
+            <div class="w-full max-w-[270px] rounded-2xl bg-[#151A26]/95 border border-amber-400/70 px-4 py-3 text-center shadow-2xl">
+              <div class="text-xs font-black tracking-wider text-amber-300 uppercase">МЯГКАЯ ПОСАДКА</div>
+              <div id="aero-landing-amount" class="text-2xl font-black text-sky-400 mt-1 flex items-center justify-center gap-1.5">
+                ${gemIcon('w-5 h-5')} +${formatNum(aeroGame.payoutAmount)}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#141821] border border-[#262E40] rounded-2xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-gray-300">
+              ${gemIcon('w-3.5 h-3.5')}
+              <span>GRAM</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="changeAeroBet(-0.1)" class="w-7 h-7 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">-</button>
+              <div class="px-2.5 py-1 rounded-lg bg-[#0B0D12] border border-[#262E40] text-xs font-extrabold text-white min-w-[68px] text-center">
+                <span id="aero-bet-display">${formatNum(state.aeroBet)}</span>
+              </div>
+              <button onclick="changeAeroBet(0.1)" class="w-7 h-7 rounded-lg bg-[#1D2332] text-sm font-bold text-white active:scale-95">+</button>
+              <button onclick="setAeroQuickBet(0.5)" class="px-2 h-7 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">½</button>
+              <button onclick="setAeroQuickBet(2)" class="px-2 h-7 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">×2</button>
+              <button onclick="setAeroMaxBet()" class="px-2 h-7 rounded-lg bg-[#1D2332] border border-[#2E374C] text-[10px] font-bold text-gray-300 active:scale-95">Макс</button>
+            </div>
+          </div>
+          <div class="text-[10px] text-gray-400 px-1">
+            Макс. выигрыш ${gemIcon('w-3 h-3')} <strong class="text-gray-200">300</strong>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          ${Object.values(AERO_MODES).map(m => {
+            const active = state.aeroAltitudeMode === m.key;
+            return `
+              <button onclick="selectAeroMode('${m.key}')" ${isActiveFlight ? 'disabled' : ''} class="py-2 px-2 rounded-2xl border text-center transition ${
+                active
+                  ? 'bg-[#1D2433] border-amber-400/80 text-white shadow-sm'
+                  : 'bg-[#141821] border-[#262E40] text-gray-400 hover:text-gray-200'
+              } disabled:opacity-55">
+                <div class="text-xs font-extrabold leading-tight ${active ? 'text-white' : 'text-gray-200'}">${m.label}</div>
+                <div class="text-[9px] leading-tight mt-0.5 ${active ? 'text-amber-300' : 'text-gray-500'}">${m.sub}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <button id="aero-action-btn" onclick="handleAeroAction()" class="w-full py-3.5 rounded-2xl font-black text-sm shadow-lg active:scale-98 transition ${
+          isActiveFlight
+            ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-[#0B0D12]'
+            : 'bg-sky-100 hover:bg-white text-[#0B0D12]'
+        }">
+          ${isActiveFlight ? '⚡ УСКОРИТЬ ПОЛЁТ' : '✈ ВЗЛЁТ'}
+        </button>
+      `;
+    }
+
+    function selectAeroMode(modeKey) {
+      if (aeroGame.status === 'taking_off' || aeroGame.status === 'flying' || aeroGame.status === 'landing') return;
+      if (!AERO_MODES[modeKey]) return;
+      state.aeroAltitudeMode = modeKey;
+      renderScreen();
+    }
+
+    function changeAeroBet(delta) {
+      if (aeroGame.status === 'taking_off' || aeroGame.status === 'flying' || aeroGame.status === 'landing') return;
+      state.aeroBet = Math.max(0.1, +(state.aeroBet + delta).toFixed(2));
+      const el = document.getElementById('aero-bet-display');
+      if (el) el.textContent = formatNum(state.aeroBet);
+    }
+
+    function setAeroQuickBet(mult) {
+      if (aeroGame.status === 'taking_off' || aeroGame.status === 'flying' || aeroGame.status === 'landing') return;
+      state.aeroBet = Math.max(0.1, +(state.aeroBet * mult).toFixed(2));
+      const el = document.getElementById('aero-bet-display');
+      if (el) el.textContent = formatNum(state.aeroBet);
+    }
+
+    function setAeroMaxBet() {
+      if (aeroGame.status === 'taking_off' || aeroGame.status === 'flying' || aeroGame.status === 'landing') return;
+      state.aeroBet = Math.max(0.1, +Math.min(state.balance, 50).toFixed(2));
+      const el = document.getElementById('aero-bet-display');
+      if (el) el.textContent = formatNum(state.aeroBet);
+    }
+
+    function updateAeroPiggyUI() {
+      const label = document.getElementById('aero-piggy-label');
+      if (label) {
+        label.textContent = `×${formatMultShort(aeroGame.multAccum)}`;
+      }
+    }
+
+    function updateAeroActionBtn() {
+      const btn = document.getElementById('aero-action-btn');
+      if (!btn) return;
+      const isFlight = aeroGame.status === 'taking_off' || aeroGame.status === 'flying' || aeroGame.status === 'landing';
+      if (isFlight) {
+        btn.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-[#0B0D12] font-black text-sm shadow-lg active:scale-98 transition';
+        btn.textContent = aeroGame.boosted ? '⚡ ПОЛЁТ УСКОРЕН' : '⚡ УСКОРИТЬ ПОЛЁТ';
+      } else {
+        btn.className = 'w-full py-3.5 rounded-2xl bg-sky-100 hover:bg-white text-[#0B0D12] font-black text-sm shadow-lg active:scale-98 transition';
+        btn.textContent = '✈ ВЗЛЁТ';
+      }
+    }
+
+    function triggerAeroCoinHitHop(x, y, coinVal) {
+      aeroGame.multAccum = +(aeroGame.multAccum + coinVal).toFixed(2);
+      updateAeroPiggyUI();
+
+      // Прыжок самолёта чуть вверх при попадании в множитель
+      aeroGame.plane.hopVel = -3.8;
+      aeroGame.plane.hopOffset = Math.min(aeroGame.plane.hopOffset, -2);
+
+      playGameSound('coin');
+
+      aeroGame.rings.push({
+        x,
+        y,
+        r: 12,
+        maxR: 34,
+        alpha: 0.95
+      });
+
+      aeroGame.popups.push({
+        x,
+        y: y - 16,
+        text: `+${formatMultShort(coinVal)}`,
+        color: '#fde047',
+        alpha: 1
+      });
+
+      for (let k = 0; k < 10; k++) {
+        aeroGame.particles.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 3.8,
+          vy: (Math.random() - 0.7) * 3.4,
+          r: 2 + Math.random() * 2,
+          alpha: 1,
+          color: '#fde047'
+        });
+      }
+    }
+
+    function triggerAeroMissPopup(x, y) {
+      aeroGame.popups.push({
+        x,
+        y: y + 18,
+        text: 'МИМО',
+        color: '#cbd5e1',
+        alpha: 0.95
+      });
+    }
+
+    function completeAeroSoftLanding() {
+      if (aeroGame.status === 'landed') return;
+      aeroGame.status = 'landed';
+
+      const finalMult = aeroGame.multAccum > 0 ? aeroGame.multAccum : 0;
+      const payout = +(aeroGame.bet * finalMult).toFixed(2);
+      aeroGame.payoutAmount = payout;
+
+      if (payout > 0) {
+        state.balance = +(state.balance + payout).toFixed(2);
+        updateBalanceUI();
+        playGameSound('cashout');
+      }
+
+      const banner = document.getElementById('aero-landing-banner');
+      const amtEl = document.getElementById('aero-landing-amount');
+      if (amtEl) {
+        amtEl.innerHTML = `${gemIcon('w-5 h-5')} +${formatNum(payout)}`;
+      }
+      if (banner) {
+        banner.classList.remove('hidden');
+      }
+
+      updateAeroActionBtn();
+
+      clearTimeout(window._aeroLandResetTimer);
+      window._aeroLandResetTimer = setTimeout(() => {
+        if (state.screen === 'game-aerodrome' && aeroGame.status === 'landed') {
+          aeroGame.status = 'deck';
+          aeroGame.multAccum = 0;
+          aeroGame.boosted = false;
+          aeroGame.plane = { x: 84, y: 170, vy: 0, angle: 0, hopOffset: 0, hopVel: 0 };
+          aeroGame.ship = { x: 16, y: 184, vx: 0 };
+          aeroGame.coins = [];
+          aeroGame.rings = [];
+          aeroGame.popups = [];
+          const b = document.getElementById('aero-landing-banner');
+          if (b) b.classList.add('hidden');
+          updateAeroPiggyUI();
+          updateAeroActionBtn();
+        }
+      }, 2400);
+    }
+
+    function handleAeroAction() {
+      const isFlight = aeroGame.status === 'taking_off' || aeroGame.status === 'flying' || aeroGame.status === 'landing';
+      if (isFlight) {
+        if (!aeroGame.boosted) {
+          aeroGame.boosted = true;
+          playGameSound('jump');
+          showToast('⚡ Полёт ускорен!');
+          updateAeroActionBtn();
+        }
+        return;
+      }
+
+      if (state.balance < state.aeroBet) {
+        openDepositModal();
+        return;
+      }
+
+      clearTimeout(window._aeroLandResetTimer);
+      state.balance = +(state.balance - state.aeroBet).toFixed(2);
+      updateBalanceUI();
+
+      aeroGame.bet = state.aeroBet;
+      aeroGame.multAccum = 0;
+      aeroGame.payoutAmount = 0;
+      aeroGame.boosted = false;
+      aeroGame.flightElapsed = 0;
+      aeroGame.status = 'taking_off';
+      aeroGame.plane = { x: 84, y: 170, vy: 0, angle: -0.2, hopOffset: 0, hopVel: 0 };
+      aeroGame.ship = { x: 16, y: 184, vx: 0 };
+      aeroGame.coins = [];
+      aeroGame.rings = [];
+      aeroGame.particles = [];
+      aeroGame.popups = [];
+      aeroGame.nextSpawnAt = 350;
+
+      const banner = document.getElementById('aero-landing-banner');
+      if (banner) banner.classList.add('hidden');
+
+      playGameSound('launch');
+      updateAeroPiggyUI();
+      updateAeroActionBtn();
+    }
+
+    function spawnAeroSequenceItem(W) {
+      const modeCfg = AERO_MODES[state.aeroAltitudeMode] || AERO_MODES.medium;
+      const isMissSlot = Math.random() < 0.22;
+
+      if (isMissSlot) {
+        aeroGame.coins.push({
+          x: W + 24,
+          y: modeCfg.baseY + (Math.random() - 0.5) * 44,
+          r: 12,
+          val: 0,
+          isMiss: true,
+          hit: false,
+          bob: Math.random() * Math.PI * 2
+        });
+      } else {
+        const val = modeCfg.pool[Math.floor(Math.random() * modeCfg.pool.length)];
+        aeroGame.coins.push({
+          x: W + 24,
+          y: modeCfg.baseY + (Math.random() - 0.5) * 38,
+          r: val >= 5 ? 16 : 14,
+          val,
+          isMiss: false,
+          hit: false,
+          bob: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function initAeroEngine() {
+      stopAeroEngine();
+      const canvas = document.getElementById('aero-canvas');
+      if (!canvas) return;
+
+      aeroGame.status = 'deck';
+      aeroGame.multAccum = 0;
+      aeroGame.boosted = false;
+      aeroGame.plane = { x: 84, y: 170, vy: 0, angle: 0, hopOffset: 0, hopVel: 0 };
+      aeroGame.ship = { x: 16, y: 184, vx: 0 };
+      aeroGame.coins = [];
+      aeroGame.rings = [];
+      aeroGame.popups = [];
+      aeroGame.clouds = [
+        { x: 26, y: 42, w: 68, h: 18, speed: 0.25 },
+        { x: 145, y: 58, w: 54, h: 15, speed: 0.18 },
+        { x: 255, y: 38, w: 76, h: 20, speed: 0.3 },
+        { x: 330, y: 74, w: 48, h: 14, speed: 0.22 }
+      ];
+
+      let lastTs = performance.now();
+
+      const loop = (now) => {
+        if (state.screen !== 'game-aerodrome') {
+          stopAeroEngine();
+          return;
+        }
+        const dt = Math.min(40, now - lastTs);
+        lastTs = now;
+
+        const cvs = document.getElementById('aero-canvas');
+        if (!cvs) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const tw = Math.floor(rect.width * dpr);
+          const th = Math.floor(rect.height * dpr);
+          if (cvs.width !== tw || cvs.height !== th) {
+            cvs.width = tw;
+            cvs.height = th;
+          }
+        }
+
+        const ctx = cvs.getContext('2d');
+        const W = cvs.width / dpr;
+        const H = cvs.height / dpr;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const seaTop = H - 44;
+
+        // Ночное небо над морем
+        const sky = ctx.createLinearGradient(0, 0, 0, seaTop);
+        sky.addColorStop(0, '#09162B');
+        sky.addColorStop(0.55, '#122746');
+        sky.addColorStop(1, '#1B385E');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, seaTop);
+
+        // Луна и мягкое свечение
+        const moonX = 52;
+        const moonY = 58;
+        const moonGlow = ctx.createRadialGradient(moonX, moonY, 4, moonX, moonY, 34);
+        moonGlow.addColorStop(0, 'rgba(226, 232, 240, 0.28)');
+        moonGlow.addColorStop(1, 'rgba(226, 232, 240, 0)');
+        ctx.fillStyle = moonGlow;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#E2E8F0';
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Облака
+        const speedFactor = aeroGame.boosted ? 2.1 : 1.0;
+        const isMoving = aeroGame.status === 'taking_off' || aeroGame.status === 'flying' || aeroGame.status === 'landing';
+        aeroGame.clouds.forEach(cl => {
+          cl.x -= cl.speed * (isMoving ? speedFactor * 2.2 : 0.5);
+          if (cl.x + cl.w < -10) cl.x = W + 20;
+          ctx.fillStyle = 'rgba(30, 58, 95, 0.78)';
+          ctx.beginPath();
+          ctx.roundRect(cl.x, cl.y, cl.w, cl.h, cl.h / 2);
+          ctx.fill();
+        });
+
+        // Маяк на горизонте и луч прожектора
+        const lightX = W - 64;
+        const lightY = seaTop - 26;
+        ctx.save();
+        const beamGrad = ctx.createLinearGradient(lightX, lightY, lightX - 115, lightY + 6);
+        beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.26)');
+        beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(lightX, lightY - 2);
+        ctx.lineTo(lightX - 115, lightY - 14);
+        ctx.lineTo(lightX - 115, lightY + 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(lightX - 4, lightY, 8, 26);
+        ctx.fillStyle = '#FDE047';
+        ctx.fillRect(lightX - 3, lightY - 3, 6, 4);
+
+        // Морская гладь и волны
+        aeroGame.waveOffset += 0.045 * (isMoving ? speedFactor : 1);
+        const seaGrad = ctx.createLinearGradient(0, seaTop, 0, H);
+        seaGrad.addColorStop(0, '#0C243D');
+        seaGrad.addColorStop(1, '#061322');
+        ctx.fillStyle = seaGrad;
+        ctx.fillRect(0, seaTop, W, H - seaTop);
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let wx = 0; wx <= W; wx += 12) {
+          const wy = seaTop + 2 + Math.sin(wx * 0.045 + aeroGame.waveOffset) * 2.2;
+          if (wx === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+
+        const modeCfg = AERO_MODES[state.aeroAltitudeMode] || AERO_MODES.medium;
+        const pl = aeroGame.plane;
+        const sh = aeroGame.ship;
+
+        if (aeroGame.status === 'deck') {
+          sh.x = 16;
+          sh.y = seaTop - 8 + Math.sin(aeroGame.waveOffset) * 1.4;
+          pl.x = sh.x + 68;
+          pl.y = sh.y - 14;
+          pl.angle = 0;
+          pl.hopOffset = 0;
+        } else if (aeroGame.status === 'taking_off') {
+          aeroGame.flightElapsed += dt * speedFactor;
+          sh.x -= 1.6 * speedFactor;
+          sh.y = seaTop - 8 + Math.sin(aeroGame.waveOffset) * 1.4;
+
+          pl.x = Math.min(118, pl.x + 1.4 * speedFactor);
+          const targetTakeoffY = modeCfg.baseY;
+          pl.y += (targetTakeoffY - pl.y) * 0.055 * speedFactor;
+          pl.angle = -0.18;
+
+          if (aeroGame.flightElapsed >= 650) {
+            aeroGame.status = 'flying';
+          }
+        } else if (aeroGame.status === 'flying') {
+          aeroGame.flightElapsed += dt * speedFactor;
+          sh.x -= 2.2 * speedFactor;
+          sh.y = seaTop - 8 + Math.sin(aeroGame.waveOffset) * 1.4;
+
+          // Автоматический полёт по волне
+          const waveY = modeCfg.baseY + Math.sin(aeroGame.flightElapsed * 0.0042) * modeCfg.ampY;
+          pl.y += (waveY - pl.y) * 0.09;
+
+          // Пружинный прыжок вверх при подборе множителя
+          if (pl.hopVel !== 0 || pl.hopOffset < 0) {
+            pl.hopOffset += pl.hopVel * (dt / 16);
+            pl.hopVel += 0.28 * (dt / 16);
+            if (pl.hopOffset >= 0) {
+              pl.hopOffset = 0;
+              pl.hopVel = 0;
+            }
+          }
+
+          const pitchFromWave = Math.cos(aeroGame.flightElapsed * 0.0042) * 0.14;
+          const pitchFromHop = pl.hopVel < -0.5 ? -0.22 : (pl.hopVel > 0.8 ? 0.12 : 0);
+          pl.angle = Math.max(-0.38, Math.min(0.28, pitchFromWave + pitchFromHop));
+
+          if (aeroGame.flightElapsed >= aeroGame.nextSpawnAt && aeroGame.flightElapsed < aeroGame.flightDuration - 900) {
+            spawnAeroSequenceItem(W);
+            aeroGame.nextSpawnAt += modeCfg.stepMs;
+          }
+
+          if (aeroGame.flightElapsed >= aeroGame.flightDuration) {
+            aeroGame.status = 'landing';
+            sh.x = W - 195;
+          }
+        } else if (aeroGame.status === 'landing') {
+          sh.x += (22 - sh.x) * 0.055;
+          sh.y = seaTop - 8 + Math.sin(aeroGame.waveOffset) * 1.4;
+
+          const landTargetX = sh.x + 68;
+          const landTargetY = sh.y - 14;
+          pl.x += (landTargetX - pl.x) * 0.06;
+          pl.y += (landTargetY - pl.y) * 0.06;
+          pl.hopOffset *= 0.8;
+          pl.angle = Math.min(0.06, (landTargetY - pl.y) * 0.004);
+
+          if (Math.abs(pl.x - landTargetX) < 6 && Math.abs(pl.y - landTargetY) < 5) {
+            pl.x = landTargetX;
+            pl.y = landTargetY;
+            pl.angle = 0;
+            completeAeroSoftLanding();
+          }
+        } else if (aeroGame.status === 'landed') {
+          sh.y = seaTop - 8 + Math.sin(aeroGame.waveOffset) * 1.4;
+          pl.y = sh.y - 14;
+          pl.angle = 0;
+        }
+
+        // Рисуем корабль-авианосец
+        if (sh.x > -240 && sh.x < W + 40) {
+          drawCarrierShip(ctx, sh.x, sh.y);
+        }
+
+        // Движение и столкновение с монетами-множителями
+        const effectivePlaneY = pl.y + pl.hopOffset;
+        for (let i = aeroGame.coins.length - 1; i >= 0; i--) {
+          const c = aeroGame.coins[i];
+          c.x -= 3.1 * speedFactor;
+          c.bob += 0.08 * speedFactor;
+          const cy = c.y + Math.sin(c.bob) * 3.5;
+
+          const dist = Math.hypot(pl.x - c.x, effectivePlaneY - cy);
+          if (!c.hit && isMoving && dist < c.r + 18) {
+            c.hit = true;
+            if (c.isMiss) {
+              triggerAeroMissPopup(c.x, cy);
+            } else {
+              triggerAeroCoinHitHop(pl.x, effectivePlaneY, c.val);
+            }
+            aeroGame.coins.splice(i, 1);
+            continue;
+          }
+
+          if (c.x < -30) {
+            aeroGame.coins.splice(i, 1);
+            continue;
+          }
+
+          drawMultiplierCoin(ctx, c.x, cy, c.r, c.val, c.isMiss);
+        }
+
+        // Кольца вспышки при подборе множителя
+        for (let i = aeroGame.rings.length - 1; i >= 0; i--) {
+          const rg = aeroGame.rings[i];
+          rg.r += 1.6;
+          rg.alpha -= 0.045;
+          if (rg.alpha <= 0) {
+            aeroGame.rings.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = rg.alpha;
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Частицы
+        for (let i = aeroGame.particles.length - 1; i >= 0; i--) {
+          const pt = aeroGame.particles[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.alpha -= 0.03;
+          if (pt.alpha <= 0) {
+            aeroGame.particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = pt.alpha;
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Рисуем самолёт
+        drawAeroBiplane(ctx, pl.x, effectivePlaneY, pl.angle, isMoving, now);
+
+        // Всплывающие надписи (+0,5 / +1 / МИМО) поверх самолёта
+        for (let i = aeroGame.popups.length - 1; i >= 0; i--) {
+          const pop = aeroGame.popups[i];
+          pop.y -= 0.9;
+          pop.alpha -= 0.022;
+          if (pop.alpha <= 0) {
+            aeroGame.popups.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = pop.alpha;
+          ctx.font = '900 12px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = '#070B14';
+          ctx.lineWidth = 3.5;
+          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+        aeroGame.rafId = requestAnimationFrame(loop);
+      };
+
+      aeroGame.rafId = requestAnimationFrame(loop);
+    }
+
+    function drawCarrierShip(ctx, x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Надстройка корабля
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(142, -24, 34, 24, 3);
+      ctx.fill();
+
+      // Мачта и огни
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(158, -24);
+      ctx.lineTo(158, -36);
+      ctx.moveTo(152, -32);
+      ctx.lineTo(164, -32);
+      ctx.stroke();
+
+      // Корпус корабля
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(205, 0);
+      ctx.lineTo(186, 17);
+      ctx.lineTo(16, 17);
+      ctx.closePath();
+      ctx.fill();
+
+      // Разметка палубы и надпись CD 07
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(14, 3);
+      ctx.lineTo(192, 3);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.font = '800 8px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CD 07', 102, 13);
+
+      ctx.restore();
+    }
+
+    function drawAeroBiplane(ctx, x, y, angle, flying, now) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+
+      // Огненный шлейф при полёте
+      if (flying) {
+        const len = 26 + Math.sin(now * 0.05) * 7;
+        const grad = ctx.createLinearGradient(-20, 0, -24 - len, 6);
+        grad.addColorStop(0, '#FDE047');
+        grad.addColorStop(0.5, '#F97316');
+        grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(-18, -3);
+        ctx.lineTo(-24 - len, 5);
+        ctx.lineTo(-18, 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Хвостовое оперение
+      ctx.fillStyle = '#7E22CE';
+      ctx.beginPath();
+      ctx.moveTo(-16, -2);
+      ctx.lineTo(-23, -12);
+      ctx.lineTo(-10, -2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Фюзеляж биплана
+      ctx.fillStyle = '#A855F7';
+      ctx.beginPath();
+      ctx.roundRect(-18, -5, 38, 10, 4);
+      ctx.fill();
+
+      // Жёлтая полоса
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(-6, -4, 18, 3);
+
+      // Пилот в кабине
+      ctx.fillStyle = '#FDBA74';
+      ctx.beginPath();
+      ctx.arc(2, -7, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.arc(1, -8.5, 4.2, Math.PI, 0);
+      ctx.fill();
+
+      // Крылья
+      ctx.fillStyle = '#C084FC';
+      ctx.beginPath();
+      ctx.roundRect(-4, -9, 14, 3, 1.5);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-4, 4, 14, 3, 1.5);
+      ctx.fill();
+
+      // Вращающийся пропеллер
+      const propH = flying ? (4 + Math.abs(Math.sin(now * 0.04)) * 12) : 10;
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(21, -propH);
+      ctx.lineTo(21, propH);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawMultiplierCoin(ctx, x, y, r, val, isMiss) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      if (isMiss) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+        return;
+      }
+
+      const coinGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, r);
+      coinGrad.addColorStop(0, '#FEF08A');
+      coinGrad.addColorStop(0.65, '#F59E0B');
+      coinGrad.addColorStop(1, '#B45309');
+      ctx.fillStyle = coinGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#FDE68A';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#1E1B4B';
+      ctx.font = '900 10px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`+${String(val).replace('.', ',')}`, 0, 0.5);
+
+      ctx.restore();
+    }
+
+    function stopAeroEngine() {
+      if (aeroGame.rafId) {
+        cancelAnimationFrame(aeroGame.rafId);
+        aeroGame.rafId = null;
+      }
+      clearTimeout(window._aeroLandResetTimer);
+    }
+
+    // -------------------- НИЖНЯЯ ВКЛАДКА 1: ИНВЕНТАРЬ --------------------
+    function renderInventory() {
+      return `
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-extrabold text-white">Ваши подарки</h2>
+          <span class="text-xs text-gray-400">Предметов: ${state.inventory.length}</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="showToast('Вывод подарков в Telegram')" class="py-3 rounded-2xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">
+            [ВЫВОД] Вывести
+          </button>
+          <button onclick="showToast('Открыт Маркет подарков')" class="py-3 rounded-2xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">
+            [МАРКЕТ] Маркет
+          </button>
+        </div>
+
+        ${state.inventory.length === 0 ? `
+          <div class="bg-[#141821] border border-[#262E40] rounded-3xl p-6 text-center space-y-4">
+            <div class="w-16 h-16 mx-auto rounded-full wire-box flex items-center justify-center text-[10px] font-bold text-gray-300">
+              [ ПОДАРОК ]
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-base font-extrabold text-white">Ваш инвентарь пуст</div>
+              <p class="text-xs text-gray-400 leading-relaxed">
+                Пополните баланс или откройте кейсы — выигранные предметы появятся здесь.
+              </p>
+            </div>
+            <div class="space-y-2.5 pt-1">
+              <button onclick="openDepositModal()" class="w-full py-3.5 rounded-2xl bg-sky-100 text-[#0B0D12] font-extrabold text-xs">
+                Пополнить баланс
+              </button>
+              <button onclick="navigateTo('home')" class="w-full py-3.5 rounded-2xl bg-[#0B0D12] border border-[#262E40] text-white font-bold text-xs">
+                Открыть кейсы
+              </button>
+            </div>
+          </div>
+        ` : `
+          <div class="grid grid-cols-3 gap-2">
+            ${state.inventory.map((item, idx) => `
+              <div class="bg-[#141821] border border-[#283145] rounded-2xl p-2 flex flex-col justify-between text-center space-y-1.5">
+                <div class="aspect-square rounded-xl wire-box item-frame overflow-hidden flex items-center justify-center text-[9px] font-bold text-gray-200">
+                  ${renderItemVisual(item, true)}
+                </div>
+                <div class="text-[10px] font-bold text-white truncate">${item.name}</div>
+                <div class="text-[10px] font-extrabold text-sky-400 flex items-center justify-center gap-1">${gemIcon('w-3 h-3')} ${item.price}</div>
+                <button onclick="sellInventoryItem(${idx})" class="w-full py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-bold text-emerald-300">
+                  Продать
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      `;
+    }
+
+    function sellInventoryItem(idx) {
+      const item = state.inventory[idx];
+      if (!item) return;
+      const val = parseFloat(String(item.price).replace(',', '.')) || 0.5;
+      state.balance = +(state.balance + val).toFixed(2);
+      state.inventory.splice(idx, 1);
+      updateBalanceUI();
+      showToast(`Продано за +${formatNum(val)} GRAM`);
+      renderScreen();
+    }
+
+    // -------------------- НИЖНЯЯ ВКЛАДКА 2: РЕЙТИНГ --------------------
+    function renderRating() {
+      const leaders = [
+        { pos: 1, name: state.incognito ? 'Скрытый' : state.tgUser.name, prize: '0,67', pts: '6,7 тыс.', me: true },
+        { pos: 2, name: 'player_77', prize: '0,06', pts: '694', me: false },
+        { pos: 3, name: 'jarl', prize: '0,06', pts: '648', me: false },
+        { pos: 4, name: 'ShadowRay416', prize: '0,05', pts: '360', me: false }
+      ];
+
+      return `
+        <div class="bg-[#141821] border border-[#283145] rounded-3xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-1 rounded-lg bg-[#1E2433] text-xs font-bold text-gray-200">[КУБОК]</span>
+              <h2 class="text-lg font-extrabold text-white">Рейтинг</h2>
+            </div>
+            <button onclick="showToast('Каждые 0,01 GRAM ставки = 1 очко')" class="w-7 h-7 rounded-full bg-[#1E2433] text-xs font-bold text-gray-300">?</button>
+          </div>
+
+          <div class="flex items-end justify-between">
+            <div>
+              <div class="text-[11px] text-gray-400">Заканчивается через</div>
+              <div class="text-2xl font-extrabold text-amber-400 tracking-wide">05:39:09</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] text-gray-400">Призовых мест</div>
+              <div class="text-xl font-extrabold text-white">250</div>
+            </div>
+          </div>
+
+          <div class="bg-[#0B0D12] border border-[#22293A] rounded-2xl p-3 text-xs text-gray-300 leading-relaxed">
+            Каждые 0,01 GRAM ставки — очко. Лучшие игроки сезона получают призы: подарок или GRAM.
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <div class="flex items-center justify-between text-xs px-1">
+            <span class="text-base font-extrabold text-white">Топ игроков ↻</span>
+            <div class="flex gap-6 text-gray-400 font-semibold">
+              <span>Приз</span>
+              <span>Очки</span>
+            </div>
+          </div>
+
+          ${leaders.map(l => `
+            <div class="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-[#141821] border ${l.me ? 'border-amber-400/60' : 'border-[#22293A]'}">
+              <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-full ${l.pos <= 3 ? 'bg-amber-400 text-[#0B0D12]' : 'bg-[#1E2433] text-gray-300'} flex items-center justify-center text-xs font-extrabold">
+                  ${l.pos}
+                </span>
+                <div class="w-8 h-8 rounded-full wire-box overflow-hidden flex items-center justify-center text-[8px] font-bold text-gray-400">
+                  ${l.me ? renderAvatarHTML('w-8 h-8', 'text-[9px]') : '[AVA]'}
+                </div>
+                <span class="text-xs font-bold text-white">${l.name}</span>
+              </div>
+              <div class="flex items-center gap-4">
+                <span class="px-2 py-1 rounded-lg bg-[#0B0D12] border border-[#262E40] text-[11px] font-bold text-sky-400 flex items-center gap-1">
+                  ${gemIcon('w-3 h-3')} ${l.prize}
+                </span>
+                <span class="text-xs font-extrabold text-white w-12 text-right">${l.pts}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------- НИЖНЯЯ ВКЛАДКА 4: НАГРАДЫ --------------------
+    function renderRewards() {
+      return `
+        <h2 class="text-lg font-extrabold text-white">Награды и бонусы</h2>
+
+        <div class="bg-[#141821] border border-[#283145] rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-extrabold text-white">Еженедельный кешбэк</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#1E2433] text-gray-300 text-[10px] font-bold">Пятница, 19:00</span>
+          </div>
+          <p class="text-xs text-gray-400 leading-relaxed">
+            Кешбэк считается раз в неделю от чистого проигрыша за неделю, забрать его можно в течение 7 дней.
+          </p>
+          <button onclick="showToast('Ближайший подсчёт кешбэка в пятницу в 19:00')" class="w-full py-2.5 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold">
+            Проверить доступный кешбэк
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-xs font-bold text-gray-400 uppercase">Задания</div>
+          ${[
+            { title: 'Подписаться на канал CASESOK', reward: '+0,10 GRAMM' },
+            { title: 'Открыть первый кейс', reward: '+0,05 GRAMM' },
+            { title: 'Сыграть в Шахту, Комету, Moon Jump и Аэродром', reward: '+0,15 GRAMM' }
+          ].map(t => `
+            <div class="flex items-center justify-between bg-[#141821] border border-[#22293A] rounded-2xl p-3">
+              <div>
+                <div class="text-xs font-bold text-white">${t.title}</div>
+                <div class="text-[11px] text-sky-400 font-semibold">${t.reward}</div>
+              </div>
+              <button onclick="showToast('Задание проверено!')" class="px-3 py-1.5 rounded-xl bg-[#1E2433] border border-[#2E374C] text-[11px] font-bold text-gray-200">
+                Выполнить
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------- НИЖНЯЯ ВКЛАДКА 5: ЗАРАБОТОК (РЕФЕРАЛЫ) --------------------
+    function renderEarn() {
+      return `
+        <div class="bg-[#141821] border border-[#283145] rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-white">Партнёрская программа</h2>
+            <span class="px-2 py-0.5 rounded-full bg-amber-500 text-[#0B0D12] text-[10px] font-extrabold">HOT</span>
+          </div>
+          <p class="text-xs text-gray-400 leading-relaxed">
+            Приглашайте друзей по реферальной ссылке и получайте процент с каждого их пополнения баланса в GRAM.
+          </p>
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-2.5">
+              <div class="text-[10px] text-gray-400">Приглашено друзей</div>
+              <div class="text-base font-extrabold text-white mt-0.5">0</div>
+            </div>
+            <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-2.5">
+              <div class="text-[10px] text-gray-400">Заработано</div>
+              <div class="text-base font-extrabold text-sky-400 mt-0.5 flex items-center justify-center gap-1">${gemIcon('w-4 h-4')} 0,00</div>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <input id="ref-link-input" readonly value="https://t.me/casesok_bot?start=ref_omnix" class="flex-1 bg-[#0B0D12] border border-[#262E40] rounded-xl px-3 py-2 text-[11px] text-gray-300" />
+            <button onclick="copyRefLink()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-[#0B0D12] text-xs font-extrabold">
+              Копия
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function copyRefLink() {
+      const inp = document.getElementById('ref-link-input');
+      if (inp) {
+        inp.select();
+        document.execCommand('copy');
+      }
+      showToast('Реферальная ссылка скопирована');
+    }
+
+    // -------------------- ЭКРАН ПРОФИЛЬ --------------------
+    function renderProfile() {
+      return `
+        <div class="flex items-center gap-2.5">
+          <button onclick="navigateTo('home')" class="w-8 h-8 rounded-xl bg-[#141821] border border-[#262E40] text-xs font-bold text-white">&lt;</button>
+          <h2 class="text-xl font-extrabold text-white">Профиль</h2>
+        </div>
+
+        <div class="bg-[#141821] border border-[#283145] rounded-2xl p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-full wire-box item-frame overflow-hidden flex items-center justify-center text-[9px] font-bold text-gray-200 text-center">
+              ${renderAvatarHTML('w-12 h-12', 'text-xs')}
+            </div>
+            <div>
+              <div class="text-base font-extrabold text-white">${state.incognito ? 'Скрытый игрок' : state.tgUser.name}</div>
+              <div class="text-xs text-gray-400">${state.incognito ? '@hidden_user' : state.tgUser.username}</div>
+            </div>
+          </div>
+          <button onclick="state.incognito = !state.incognito; updateHeaderAvatar(); renderScreen(); showToast('Режим инкогнито: ' + (state.incognito ? 'ВКЛ' : 'ВЫКЛ'))" class="px-3 py-1.5 rounded-xl bg-[#0B0D12] border border-[#2B3448] text-xs font-bold text-gray-200">
+            [ИНК] ${state.incognito ? 'Вкл' : 'Выкл'}
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-sm font-extrabold text-gray-200">Ранг</div>
+          <div class="bg-[#141821] border border-[#283145] rounded-2xl p-3.5 space-y-3">
+            <div class="text-xl font-extrabold text-white">Креветка</div>
+            <div class="inline-block px-2.5 py-1 rounded-lg bg-[#1E2433] text-xs font-semibold text-gray-200">
+              Рейкбек 0,15% ставки
+            </div>
+
+            <div class="space-y-1">
+              <div class="w-full h-2 rounded-full bg-[#0B0D12] overflow-hidden">
+                <div class="h-full bg-amber-400 rounded-full" style="width: 16.4%;"></div>
+              </div>
+              <div class="text-xs text-gray-300 flex items-center gap-1 flex-wrap">
+                Прогресс: <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 82,1</strong> из <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 500</strong>
+              </div>
+              <div class="text-xs text-gray-400 flex items-center gap-1">
+                Дальше: Краб, награда <strong class="text-sky-400 flex items-center gap-1">${gemIcon('w-3 h-3')} 0,5</strong>
+              </div>
+            </div>
+
+            <div class="bg-[#0B0D12] border border-[#22293A] rounded-xl p-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-lg font-extrabold text-sky-400 flex items-center gap-1">${gemIcon('w-4 h-4')} 0</span>
+                <button onclick="showToast('Нет доступного рейкбека для сбора')" class="px-4 py-2 rounded-xl bg-sky-100 text-[#0B0D12] text-xs font-extrabold">
+                  Забрать
+                </button>
+              </div>
+              <p class="text-[11px] text-gray-400 leading-relaxed">
+                Рейкбек — часть каждой вашей ставки, которую игра возвращает вам: от 0,15% до 0,9% по уровню.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-sm font-extrabold text-gray-200">Что дают уровни</div>
+          <div class="space-y-2">
+            ${ranksData.map(r => `
+              <button onclick="showToast('${r.name}: рейкбек ${r.rakeback}')" class="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl bg-[#141821] border ${r.current ? 'border-white' : 'border-[#22293A]'} text-left">
+                <div class="flex items-center gap-3">
+                  <span class="w-9 h-9 rounded-xl wire-box flex items-center justify-center text-[8px] font-bold text-gray-300">[РАНГ]</span>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <span class="text-sm font-extrabold text-white">${r.name}</span>
+                      ${r.current ? '<span class="px-2 py-0.5 rounded-full bg-[#262E40] text-[9px] font-bold text-white">Вы здесь</span>' : ''}
+                    </div>
+                    <div class="text-[11px] text-sky-400 font-semibold">${r.req}</div>
+                  </div>
+                </div>
+                <span class="text-xs text-gray-400">▾</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // Инициализация при загрузке
+    window.onload = function () {
+      initTelegramUser();
+      initLiveDropsFeed();
+      updateBalanceUI();
+      navigateTo('home');
+      startRealtimeSimulation();
+    };
+  </script>
+</body>
+</html>
+
+```
